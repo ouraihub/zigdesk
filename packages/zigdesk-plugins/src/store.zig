@@ -93,7 +93,9 @@ fn saveStoreFile(file_path: []const u8, store: *StoreFile) !void {
     while (it.next()) |entry| {
         if (!first) try writer.writeByte(',');
         first = false;
-        try writer.print("\"{s}\":{s}", .{ entry.key_ptr.*, entry.value_ptr.* });
+        try writeJsonString(writer, entry.key_ptr.*);
+        try writer.writeByte(':');
+        try writer.writeAll(entry.value_ptr.*);
     }
     try writer.writeByte('}');
     try common.writeFile(file_path, buffer.items);
@@ -114,6 +116,10 @@ fn getValue(_: *anyopaque, context: core.CommandHandlerContext) !core.CommandRes
 fn setValue(_: *anyopaque, context: core.CommandHandlerContext) !core.CommandResult {
     var parsed = try std.json.parseFromSlice(StoreSetPayload, context.allocator, context.payload_json orelse return error.MissingPayload, .{});
     defer parsed.deinit();
+    var parsed_value = try std.json.parseFromSlice(std.json.Value, context.allocator, parsed.value.value_json, .{});
+    defer parsed_value.deinit();
+    const canonical_value_json = try stringifyJsonValue(context.allocator, parsed_value.value);
+    defer context.allocator.free(canonical_value_json);
     const base_dir = try storeBaseDir(context);
     try common.makePath(base_dir);
     const file_path = try storeFilePath(context.allocator, base_dir, parsed.value.storeName);
@@ -123,7 +129,7 @@ fn setValue(_: *anyopaque, context: core.CommandHandlerContext) !core.CommandRes
     if (store.entries.get(parsed.value.key)) |existing| {
         context.allocator.free(existing);
     }
-    try store.entries.put(context.allocator, try context.allocator.dupe(u8, parsed.value.key), try context.allocator.dupe(u8, parsed.value.value_json));
+    try store.entries.put(context.allocator, try context.allocator.dupe(u8, parsed.value.key), try context.allocator.dupe(u8, canonical_value_json));
     try saveStoreFile(file_path, &store);
     return .{};
 }
@@ -191,7 +197,7 @@ fn writeJsonValue(writer: anytype, value: std.json.Value) !void {
         .bool => |flag| try writer.writeAll(if (flag) "true" else "false"),
         .integer => |number| try writer.print("{}", .{number}),
         .float => |number| try writer.print("{}", .{number}),
-        .string => |text| try writer.print("\"{s}\"", .{text}),
+        .string => |text| try writeJsonString(writer, text),
         .array => |array| {
             try writer.writeByte('[');
             for (array.items, 0..) |item, index| {
@@ -207,13 +213,29 @@ fn writeJsonValue(writer: anytype, value: std.json.Value) !void {
             while (it.next()) |entry| {
                 if (!first) try writer.writeByte(',');
                 first = false;
-                try writer.print("\"{s}\":", .{entry.key_ptr.*});
+                try writeJsonString(writer, entry.key_ptr.*);
+                try writer.writeByte(':');
                 try writeJsonValue(writer, entry.value_ptr.*);
             }
             try writer.writeByte('}');
         },
         else => try writer.writeAll("null"),
     }
+}
+
+fn writeJsonString(writer: anytype, value: []const u8) !void {
+    try writer.writeByte('"');
+    for (value) |char| {
+        switch (char) {
+            '"' => try writer.writeAll("\\\""),
+            '\\' => try writer.writeAll("\\\\"),
+            '\n' => try writer.writeAll("\\n"),
+            '\r' => try writer.writeAll("\\r"),
+            '\t' => try writer.writeAll("\\t"),
+            else => try writer.writeByte(char),
+        }
+    }
+    try writer.writeByte('"');
 }
 
 test "store plugin set get delete clear load flow works" {
@@ -241,4 +263,26 @@ test "store plugin set get delete clear load flow works" {
     const after_clear = try loadStore(@ptrFromInt(1), .{ .allocator = std.testing.allocator, .state = &state, .payload_json = "{\"storeName\":\"settings\"}" });
     defer if (after_clear.owned_response_json and after_clear.response_json != null) std.testing.allocator.free(after_clear.response_json.?);
     try std.testing.expectEqualStrings("{}", after_clear.response_json.?);
+}
+
+test "store plugin preserves escaped keys and string values" {
+    var tmp_dir = std.testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+    const root = try tmp_dir.dir.realpathAlloc(std.testing.allocator, ".");
+    defer std.testing.allocator.free(root);
+
+    var state = core.StateContainer.init(std.testing.allocator);
+    defer state.deinit();
+    try state.putValue([]const u8, "plugin.store.base_dir", root);
+
+    _ = try setValue(@ptrFromInt(1), .{ .allocator = std.testing.allocator, .state = &state, .payload_json = "{\"storeName\":\"settings\",\"key\":\"theme\\\"quote\",\"value_json\":\"\\\"line1\\\\nline2\\\\\\\\tail\\\"\"}" });
+    const load_result = try loadStore(@ptrFromInt(1), .{ .allocator = std.testing.allocator, .state = &state, .payload_json = "{\"storeName\":\"settings\"}" });
+    defer if (load_result.owned_response_json and load_result.response_json != null) std.testing.allocator.free(load_result.response_json.?);
+
+    var parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, load_result.response_json.?, .{});
+    defer parsed.deinit();
+    try std.testing.expect(parsed.value == .object);
+    const stored_value = parsed.value.object.get("theme\"quote") orelse return error.ExpectedKeyNotFound;
+    try std.testing.expect(stored_value == .string);
+    try std.testing.expectEqualStrings("line1\nline2\\tail", stored_value.string);
 }
