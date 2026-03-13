@@ -83,9 +83,15 @@
       const pingButton = document.getElementById('ping-btn')
       const requestId = 'smoke_req_01'
       let roundtripComplete = false
+      const diagnostics = []
 
       function append(message) {
         log.textContent += `\n${message}`
+      }
+
+      function reportDiagnostic(kind) {
+        diagnostics.push(kind)
+        append(`diag => ${kind}`)
       }
 
       function safeParse(value) {
@@ -119,6 +125,9 @@
           return
         }
 
+        reportDiagnostic('invoke.request_created')
+        reportDiagnostic('invoke.message_posted')
+
         bridge.postMessage(
           JSON.stringify({
             id: requestId,
@@ -135,6 +144,7 @@
         append(`host => ${JSON.stringify(payload)}`)
 
         if (payload?.kind === 'response' && payload.id === requestId && payload.ok === true) {
+          reportDiagnostic('host.response_received')
           roundtripComplete = true
           renderStatus()
 
@@ -143,7 +153,10 @@
               JSON.stringify({
                 kind: 'event',
                 name: 'windows-native-smoke.done',
-                payload_json: JSON.stringify(payload),
+                payload_json: JSON.stringify({
+                  response: payload,
+                  diagnostics,
+                }),
               }),
             )
             append('posted windows-native-smoke.done')
@@ -151,10 +164,15 @@
         }
       }
 
+      reportDiagnostic('bootstrap.host_dispatch_installed')
+
       pingButton?.addEventListener('click', sendInvoke)
 
       renderStatus()
       window.addEventListener('load', () => {
+        if (internalBridge()) {
+          reportDiagnostic('bootstrap.ready')
+        }
         renderStatus()
         queueMicrotask(sendInvoke)
       })

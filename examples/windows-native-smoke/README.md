@@ -27,6 +27,7 @@
 当前说明：
 
 - 现在的自动 smoke roundtrip 已改成 bundled page 在 `load` 后自行触发，不再依赖宿主注入 fallback invoke
+- 当前 smoke 页面已对齐共享 bridge diagnostics 语义，会把 bootstrap / invoke / host response 诊断随 `windows-native-smoke.done` 一起回传给宿主
 - 如需肉眼查看窗口效果，可运行 `cmd /c "set ZIGDESK_SMOKE_KEEP_OPEN=1&& zig build run-windows-native-smoke"`，窗口会在 roundtrip 完成后保持打开，直到手动关闭
 - 也可以直接运行 `zig build run-windows-native-smoke -- --keep-open`
 - 现在还提供了 `zig build run-windows-native-smoke-preview`，会直接以保持窗口打开的方式运行

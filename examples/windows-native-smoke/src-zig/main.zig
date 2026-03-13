@@ -15,6 +15,21 @@ const SmokeHarness = struct {
     navigation_committed_count: usize = 0,
     navigation_completed_count: usize = 0,
     ipc_event_count: usize = 0,
+    last_event_payload: ?[]u8 = null,
+
+    fn deinit(self: *@This()) void {
+        if (self.last_event_payload) |value| self.allocator.free(value);
+    }
+
+    fn setLastEventPayload(self: *@This(), payload_json: ?[]const u8) void {
+        if (self.last_event_payload) |value| {
+            self.allocator.free(value);
+            self.last_event_payload = null;
+        }
+        if (payload_json) |payload| {
+            self.last_event_payload = self.allocator.dupe(u8, payload) catch null;
+        }
+    }
 
     fn handle(ptr: *anyopaque, message: runtime_model.IpcMessage) void {
         const self: *@This() = @ptrCast(@alignCast(ptr));
@@ -44,6 +59,7 @@ const SmokeHarness = struct {
             defer parsed_event.deinit();
             const request = parsed_event.value;
             if (std.mem.eql(u8, request.name, "windows-native-smoke.done")) {
+                self.setLastEventPayload(request.payload_json);
                 self.roundtrip_ok = true;
                 std.debug.print("[zigdesk smoke] roundtrip completed\n", .{});
                 if (!self.keep_open) {
@@ -115,6 +131,7 @@ pub fn main() !void {
 
     const runtime_value = runtime.asRuntime();
     var harness = SmokeHarness{ .allocator = allocator, .runtime = &runtime, .keep_open = keep_open };
+    defer harness.deinit();
     runtime_value.setIpcHandler(.{ .ptr = @ptrCast(&harness), .handle = SmokeHarness.handle });
     runtime_value.setEventHandler(.{ .ptr = @ptrCast(&harness), .handle = SmokeHarness.handleEvent });
 
@@ -159,4 +176,9 @@ pub fn main() !void {
     if (!harness.roundtrip_ok or harness.invoke_count == 0) {
         return error.SmokeRoundtripFailed;
     }
+
+    const payload_json = harness.last_event_payload orelse return error.ExpectedSmokePayloadNotObserved;
+    if (std.mem.indexOf(u8, payload_json, "\"diagnostics\"") == null) return error.ExpectedDiagnosticsPayloadNotObserved;
+    if (std.mem.indexOf(u8, payload_json, "bootstrap.host_dispatch_installed") == null) return error.ExpectedBootstrapDiagnosticNotObserved;
+    if (std.mem.indexOf(u8, payload_json, "host.response_received") == null) return error.ExpectedHostResponseDiagnosticNotObserved;
 }
