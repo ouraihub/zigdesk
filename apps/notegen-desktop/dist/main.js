@@ -11,6 +11,7 @@ app.innerHTML = `
     <p id="runtime-state" class="muted"></p>
     <div>
       <button id="meta-btn">Invoke Metadata</button>
+      <button id="authority-btn">Test Authority Deny</button>
     </div>
     <pre id="output"></pre>
   </main>
@@ -19,6 +20,7 @@ app.innerHTML = `
 const runtimeState = document.getElementById('runtime-state')
 const output = document.getElementById('output')
 const metaBtn = document.getElementById('meta-btn')
+const authorityBtn = document.getElementById('authority-btn')
 const diagnostics = []
 const pendingInvokes = new Map()
 
@@ -56,6 +58,15 @@ metaBtn?.addEventListener('click', async () => {
     append(`metadata => ${JSON.stringify(data)}`)
   } catch (error) {
     append(`error => ${JSON.stringify(normalizeErrorPayload(error))}`)
+  }
+})
+
+authorityBtn?.addEventListener('click', async () => {
+  try {
+    await invoke('window.show')
+    append('authority-check => unexpected success')
+  } catch (error) {
+    appendAuthorityDiagnostics(error)
   }
 })
 
@@ -118,4 +129,15 @@ function normalizeErrorPayload(error) {
   }
 
   return error
+}
+
+function appendAuthorityDiagnostics(error) {
+  const normalized = normalizeErrorPayload(error)
+  append(`authority-error => ${JSON.stringify(normalized)}`)
+
+  const detailsSource = normalized?.details_json ?? normalized?.detailsJson
+  const parsed = typeof detailsSource === 'string' ? safeParseJson(detailsSource) : undefined
+  if (parsed) {
+    append(`authority-details => ${JSON.stringify(parsed)}`)
+  }
 }

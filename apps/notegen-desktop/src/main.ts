@@ -12,6 +12,7 @@ type ShellElements = {
   runtimeState: HTMLElement | null
   output: HTMLElement | null
   metadataButton: HTMLButtonElement | null
+  authorityButton: HTMLButtonElement | null
   statusPill: HTMLElement | null
 }
 
@@ -29,6 +30,7 @@ const shell: ShellElements = {
   runtimeState: document.getElementById('runtime-state'),
   output: document.getElementById('output'),
   metadataButton: document.getElementById('meta-btn') as HTMLButtonElement | null,
+  authorityButton: document.getElementById('authority-btn') as HTMLButtonElement | null,
   statusPill: document.getElementById('shell-status'),
 }
 
@@ -53,6 +55,18 @@ shell.metadataButton?.addEventListener('click', async () => {
   } catch (error) {
     setShellStatus('Host returned error', true)
     append(`error => ${JSON.stringify(normalizeErrorPayload(error), null, 2)}`)
+  }
+})
+
+shell.authorityButton?.addEventListener('click', async () => {
+  setShellStatus('Invoking window.show (expected deny) …')
+  try {
+    await invoke('window.show')
+    setShellStatus('window.show unexpectedly succeeded', true)
+    append('authority-check => unexpected success')
+  } catch (error) {
+    setShellStatus('Authority deny observed')
+    appendAuthorityDiagnostics(error)
   }
 })
 
@@ -91,6 +105,7 @@ function renderShellMarkup(): string {
           <div class="topbar-actions">
             <span id="shell-status" class="status-pill">Waiting for host</span>
             <button id="meta-btn" class="primary-button" type="button">Invoke Metadata</button>
+            <button id="authority-btn" class="ghost-button" type="button">Test Authority Deny</button>
           </div>
         </header>
 
@@ -208,6 +223,23 @@ function normalizeErrorPayload(error: unknown): unknown {
   }
 
   return error
+}
+
+function appendAuthorityDiagnostics(error: unknown): void {
+  const normalized = normalizeErrorPayload(error) as {
+    message?: string
+    code?: string
+    details_json?: string
+    detailsJson?: string
+  }
+
+  append(`authority-error => ${JSON.stringify(normalized, null, 2)}`)
+
+  const detailsSource = normalized.details_json ?? normalized.detailsJson
+  const parsed = typeof detailsSource === 'string' ? safeParseJson(detailsSource) : undefined
+  if (parsed) {
+    append(`authority-details => ${JSON.stringify(parsed, null, 2)}`)
+  }
 }
 
 function installInlineStyles(): void {
