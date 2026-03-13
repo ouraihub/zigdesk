@@ -36,11 +36,21 @@
 5. `note-gen-on-zigdesk/rollout/03-product-rollout-plan.md`
 6. `note-gen-on-zigdesk/tasks/04-llm-implementation-tasks.md`
 
+### Oh My OpenCode 教程
+
+目标：为仓库内使用 OpenCode / oh-my-opencode 的用户提供一份偏实战的中文教程，重点覆盖 agent 分工、高级使用方式、工作模式和配置路径。
+
+入口文档：
+
+1. `oh my opencode 教程/README.md`
+
 ## 目录结构
 
 ```text
 docs/
   README.md
+  oh my opencode 教程/
+    README.md
   note-gen-on-zigdesk/
     README.md
     planning/
