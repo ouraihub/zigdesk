@@ -1,0 +1,7 @@
+{
+  "identifier": "main-desktop",
+  "windows": ["main"],
+  "platforms": ["windows", "macos", "linux"],
+  "origins": ["app://local"],
+  "permissions": ["app.default", "window.default", "event.default"]
+}

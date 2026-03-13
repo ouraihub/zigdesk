@@ -1,0 +1,24 @@
+{
+  "productName": "Windows Native Smoke",
+  "identifier": "com.example.windows-native-smoke",
+  "version": "0.1.0",
+  "build": {
+    "frontendDist": "./dist",
+    "devUrl": "http://localhost:5173"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Windows Native Smoke",
+        "width": 960,
+        "height": 640,
+        "resizable": true,
+        "visible": true
+      }
+    ],
+    "security": {
+      "capabilities": ["main-desktop"]
+    }
+  }
+}

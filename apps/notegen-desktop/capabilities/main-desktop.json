@@ -1,0 +1,7 @@
+{
+  "identifier": "main-desktop",
+  "windows": ["main"],
+  "platforms": ["windows"],
+  "origins": ["app://local"],
+  "permissions": ["app.default", "workspace.default", "settings.default", "notes.default"]
+}

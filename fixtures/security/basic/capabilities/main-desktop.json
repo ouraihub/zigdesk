@@ -1,0 +1,12 @@
+{
+  "identifier": "main-desktop",
+  "windows": ["main"],
+  "platforms": ["windows", "macos", "linux"],
+  "origins": ["app://local"],
+  "permissions": [
+    "app.default",
+    "window.default",
+    "fs.readWorkspace",
+    "sql.default"
+  ]
+}

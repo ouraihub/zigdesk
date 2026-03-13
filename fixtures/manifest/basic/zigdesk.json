@@ -1,0 +1,37 @@
+{
+  "productName": "MyApp",
+  "identifier": "com.example.myapp",
+  "version": "0.1.0",
+  "build": {
+    "frontendDist": "./dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "MyApp",
+        "width": 1280,
+        "height": 800,
+        "resizable": true,
+        "visible": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'",
+      "capabilities": ["main-desktop"]
+    }
+  },
+  "plugins": {
+    "fs": {},
+    "sql": {
+      "connections": ["sqlite:app.db"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dir"]
+  }
+}

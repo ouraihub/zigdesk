@@ -1,0 +1,13 @@
+{
+  "identifier": "fs.readWorkspace",
+  "description": "allow reading files inside workspace",
+  "commands": {
+    "allow": ["fs.readTextFile", "fs.readBinaryFile", "fs.readDir", "fs.exists"]
+  },
+  "scopes": {
+    "path": {
+      "allow": ["$WORKSPACE/**"],
+      "deny": ["$WORKSPACE/.secret/**"]
+    }
+  }
+}

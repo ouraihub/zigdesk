@@ -1,0 +1,6 @@
+{
+  "identifier": "app.default",
+  "commands": {
+    "allow": ["app.getMetadata", "app.getVersion", "app.getIdentifier", "app.getPaths"]
+  }
+}

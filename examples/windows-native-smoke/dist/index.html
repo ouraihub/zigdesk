@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Windows Native Smoke</title>
+    <style>
+      :root {
+        font-family: "Segoe UI", sans-serif;
+        color: #172033;
+        background: linear-gradient(180deg, #f4f7fb 0%, #dfe8f5 100%);
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+      }
+
+      main {
+        width: min(720px, calc(100vw - 32px));
+        background: rgba(255, 255, 255, 0.88);
+        border: 1px solid rgba(23, 32, 51, 0.12);
+        border-radius: 20px;
+        box-shadow: 0 24px 60px rgba(23, 32, 51, 0.12);
+        padding: 24px;
+      }
+
+      h1 {
+        margin-top: 0;
+        font-size: 28px;
+      }
+
+      p,
+      li,
+      button,
+      code {
+        font-size: 14px;
+      }
+
+      #status {
+        margin: 16px 0;
+        padding: 12px;
+        border-radius: 12px;
+        background: #edf4ff;
+        border: 1px solid #c9daf5;
+        white-space: pre-wrap;
+      }
+
+      #log {
+        min-height: 72px;
+        padding: 12px;
+        border-radius: 12px;
+        background: #172033;
+        color: #f7fbff;
+        white-space: pre-wrap;
+      }
+
+      button {
+        border: 0;
+        border-radius: 999px;
+        padding: 10px 16px;
+        background: #2258b8;
+        color: white;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Windows Native Smoke</h1>
+      <p>Use this page to verify bundled navigation resolution and bootstrap injection metadata.</p>
+      <div id="status">waiting for zigdesk bootstrap...</div>
+      <p>
+        <button id="ping-btn" type="button">Start smoke invoke</button>
+      </p>
+      <div id="log">log:</div>
+    </main>
+    <script>
+      const status = document.getElementById('status')
+      const log = document.getElementById('log')
+      const pingButton = document.getElementById('ping-btn')
+      const requestId = 'smoke_req_01'
+      let roundtripComplete = false
+
+      function append(message) {
+        log.textContent += `\n${message}`
+      }
+
+      function safeParse(value) {
+        if (typeof value !== 'string') {
+          return value
+        }
+
+        try {
+          return JSON.parse(value)
+        } catch {
+          return value
+        }
+      }
+
+      function internalBridge() {
+        return window.__ZIGDESK_INTERNAL__
+      }
+
+      function renderStatus() {
+        const source = window.__ZIGDESK_SOURCE__ ?? 'missing'
+        const label = window.__ZIGDESK_CURRENT_WINDOW_LABEL__ ?? 'missing'
+        const ready = window.__ZIGDESK_BOOTSTRAP_READY__ === true
+        status.textContent = `bootstrapReady=${ready}\nwindowLabel=${label}\nsource=${source}\nroundtrip=${roundtripComplete}`
+      }
+
+      function sendInvoke() {
+        const bridge = internalBridge()
+        if (!bridge?.postMessage) {
+          append('bridge unavailable')
+          renderStatus()
+          return
+        }
+
+        bridge.postMessage(
+          JSON.stringify({
+            id: requestId,
+            kind: 'invoke',
+            command: 'windowsNativeSmoke.ping',
+            payload_json: JSON.stringify({ source: 'bundled-page' }),
+          }),
+        )
+        append('posted windowsNativeSmoke.ping invoke')
+      }
+
+      window.__ZIGDESK_HOST_DISPATCH__ = function hostDispatch(message) {
+        const payload = safeParse(message)
+        append(`host => ${JSON.stringify(payload)}`)
+
+        if (payload?.kind === 'response' && payload.id === requestId && payload.ok === true) {
+          roundtripComplete = true
+          renderStatus()
+
+          if (internalBridge()?.postMessage) {
+            internalBridge().postMessage(
+              JSON.stringify({
+                kind: 'event',
+                name: 'windows-native-smoke.done',
+                payload_json: JSON.stringify(payload),
+              }),
+            )
+            append('posted windows-native-smoke.done')
+          }
+        }
+      }
+
+      pingButton?.addEventListener('click', sendInvoke)
+
+      renderStatus()
+      window.addEventListener('load', () => {
+        renderStatus()
+        queueMicrotask(sendInvoke)
+      })
+    </script>
+  </body>
+</html>

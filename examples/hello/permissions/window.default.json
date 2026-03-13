@@ -1,0 +1,6 @@
+{
+  "identifier": "window.default",
+  "commands": {
+    "allow": ["window.show", "window.hide", "window.focus", "window.minimize", "window.maximize", "window.getCurrent", "window.list"]
+  }
+}

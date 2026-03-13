@@ -1,0 +1,6 @@
+{
+  "identifier": "settings.default",
+  "commands": {
+    "allow": ["settings.get", "settings.set"]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zigdesk.dev/schemas/capability.schema.json",
+  "title": "zigdesk capability",
+  "type": "object",
+  "required": ["identifier", "windows", "permissions"],
+  "properties": {
+    "identifier": { "type": "string", "minLength": 1 },
+    "windows": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "platforms": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["windows", "macos", "linux"]
+      }
+    },
+    "origins": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "permissions": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "additionalProperties": false
+}

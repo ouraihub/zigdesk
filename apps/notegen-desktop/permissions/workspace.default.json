@@ -1,0 +1,6 @@
+{
+  "identifier": "workspace.default",
+  "commands": {
+    "allow": ["workspace.selectRoot", "workspace.getCurrent"]
+  }
+}

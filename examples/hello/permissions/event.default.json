@@ -1,0 +1,6 @@
+{
+  "identifier": "event.default",
+  "commands": {
+    "allow": ["event.emit", "event.emitTo", "event.listen", "event.once", "event.unlisten"]
+  }
+}

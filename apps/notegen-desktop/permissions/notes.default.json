@@ -1,0 +1,6 @@
+{
+  "identifier": "notes.default",
+  "commands": {
+    "allow": ["notes.list", "notes.read", "notes.create", "notes.save", "notes.rename", "notes.delete"]
+  }
+}
