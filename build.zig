@@ -196,9 +196,15 @@ pub fn build(b: *std.Build) void {
 
     const hello_smoke_options = b.addOptions();
     hello_smoke_options.addOption(bool, "keep_open", false);
+    hello_smoke_options.addOption(bool, "simulate_no_server", false);
+    hello_smoke_options.addOption(bool, "simulate_http_404", false);
+    hello_smoke_options.addOption(bool, "simulate_no_protocol", false);
 
     const hello_smoke_preview_options = b.addOptions();
     hello_smoke_preview_options.addOption(bool, "keep_open", true);
+    hello_smoke_preview_options.addOption(bool, "simulate_no_server", false);
+    hello_smoke_preview_options.addOption(bool, "simulate_http_404", false);
+    hello_smoke_preview_options.addOption(bool, "simulate_no_protocol", false);
 
     const windows_native_smoke_preview_exe = b.addExecutable(.{
         .name = "windows-native-smoke-preview",
@@ -227,6 +233,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     hello_dev_smoke_exe.root_module.addImport("zigdesk-core", core_mod);
+    hello_dev_smoke_exe.root_module.addImport("zigdesk-runtime", runtime_mod);
     hello_dev_smoke_exe.root_module.addImport("zigdesk-runtime-native", runtime_native_mod);
     hello_dev_smoke_exe.root_module.addImport("zigdesk-plugins", plugins_mod);
     hello_dev_smoke_exe.root_module.addOptions("hello_smoke_options", hello_smoke_options);
@@ -241,6 +248,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     hello_dev_smoke_preview_exe.root_module.addImport("zigdesk-core", core_mod);
+    hello_dev_smoke_preview_exe.root_module.addImport("zigdesk-runtime", runtime_mod);
     hello_dev_smoke_preview_exe.root_module.addImport("zigdesk-runtime-native", runtime_native_mod);
     hello_dev_smoke_preview_exe.root_module.addImport("zigdesk-plugins", plugins_mod);
     hello_dev_smoke_preview_exe.root_module.addOptions("hello_smoke_options", hello_smoke_preview_options);

@@ -7,6 +7,7 @@ const plugins = @import("zigdesk-plugins");
 
 const dev_index_html = @embedFile("dev-smoke-index.html");
 const dev_main_js = @embedFile("dev-smoke-main.js");
+const hello_dev_origin = "http://127.0.0.1:43110/?smoke=1";
 
 const dev_server_script =
     \\param([string]$Prefix, [string]$Root, [string]$ReadyFile, [string]$Mode)
@@ -308,7 +309,7 @@ fn setupHelloApp(
     var builder = core.AppBuilder.init(allocator);
     errdefer builder.deinit();
 
-    const capability_origins = [_][]const u8{dev_url};
+    const capability_origins = &.{hello_dev_origin};
     _ = builder.withManifest(.{
         .platform = .windows,
         .value = .{
@@ -334,7 +335,7 @@ fn setupHelloApp(
     }).withRuntime(runtime.asRuntime()).withCapabilities(&.{.{
         .identifier = "main-desktop",
         .windows = &.{"main"},
-        .origins = capability_origins[0..],
+        .origins = capability_origins,
         .permissions = &.{ "app.default", "window.default", "event.default" },
     }}).withPermissions(&.{
         .{ .identifier = "app.default", .commands = .{ .allow = &.{ "app.getMetadata", "app.getVersion", "app.getIdentifier", "app.getPaths" } } },

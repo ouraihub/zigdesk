@@ -6,9 +6,15 @@ let nextRequestId = 1
 let smokeReported = false
 const pendingInvokes = new Map()
 const eventListeners = new Map()
+const diagnostics = []
 
 function append(message) {
   log.textContent += `\n${message}`
+}
+
+function reportDiagnostic(kind) {
+  diagnostics.push(kind)
+  append(`diag => ${kind}`)
 }
 
 function safeParse(value) {
@@ -45,6 +51,7 @@ function dispatchHostMessage(message) {
   }
 
   if (payload.kind === 'response' && payload.id) {
+    reportDiagnostic('host.response_received')
     const pending = pendingInvokes.get(payload.id)
     if (!pending) return
     pendingInvokes.delete(payload.id)
@@ -57,6 +64,7 @@ function dispatchHostMessage(message) {
   }
 
   if (payload.kind === 'event' && payload.name) {
+    reportDiagnostic('host.event_received')
     const handlers = eventListeners.get(payload.name) ?? []
     const event = {
       name: payload.name,
@@ -70,6 +78,7 @@ function dispatchHostMessage(message) {
 }
 
 window.__ZIGDESK_HOST_DISPATCH__ = dispatchHostMessage
+reportDiagnostic('bootstrap.host_dispatch_installed')
 
 function invoke(command, payload) {
   const internal = bridge()
@@ -78,6 +87,8 @@ function invoke(command, payload) {
   }
 
   const id = `req_${nextRequestId++}`
+  reportDiagnostic('invoke.request_created')
+  reportDiagnostic('invoke.message_posted')
   internal.postMessage(JSON.stringify({
     id,
     kind: 'invoke',
@@ -91,6 +102,8 @@ function invoke(command, payload) {
 }
 
 function emitFrontendEvent(name, payload) {
+  reportDiagnostic('event.request_created')
+  reportDiagnostic('event.message_posted')
   return invoke('event.emit', {
     name,
     payload_json: payload === undefined ? undefined : JSON.stringify(payload),
@@ -143,6 +156,7 @@ onEvent('hello.event', async (event) => {
   renderStatus('smoke=done')
   await postInternalEvent('hello.dev-smoke.done', {
     payload: event.payload,
+    diagnostics,
     source: window.__ZIGDESK_SOURCE__ ?? 'missing',
     windowLabel: window.__ZIGDESK_CURRENT_WINDOW_LABEL__ ?? 'missing',
   })
@@ -154,6 +168,9 @@ runButton?.addEventListener('click', () => {
 
 renderStatus('smoke=pending')
 window.addEventListener('load', () => {
+  if (bridge()) {
+    reportDiagnostic('bootstrap.ready')
+  }
   renderStatus('smoke=starting')
   queueMicrotask(() => {
     void runSmoke()
