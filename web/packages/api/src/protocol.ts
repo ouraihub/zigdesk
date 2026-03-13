@@ -2,6 +2,7 @@ export type ZigdeskError = {
   code: string
   message: string
   details?: Record<string, unknown>
+  details_json?: string
   retryable?: boolean
 }
 

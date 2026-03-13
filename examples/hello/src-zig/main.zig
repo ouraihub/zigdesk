@@ -339,7 +339,7 @@ fn setupHelloApp(
         .permissions = &.{ "app.default", "window.default", "event.default" },
     }}).withPermissions(&.{
         .{ .identifier = "app.default", .commands = .{ .allow = &.{ "app.getMetadata", "app.getVersion", "app.getIdentifier", "app.getPaths" } } },
-        .{ .identifier = "window.default", .commands = .{ .allow = &.{ "window.show", "window.hide", "window.focus", "window.minimize", "window.maximize", "window.getCurrent", "window.list" } } },
+        .{ .identifier = "window.default", .commands = .{ .allow = &.{ "window.getCurrent", "window.list" } } },
         .{ .identifier = "event.default", .commands = .{ .allow = &.{ "event.emit", "event.emitTo", "event.listen", "event.once", "event.unlisten" } } },
     }).withDevUrlOverride(dev_url);
 
@@ -387,6 +387,8 @@ fn assertScenarioOutcome(runtime: *runtime_native.WindowsRuntime, harness: *Smok
             if (std.mem.indexOf(u8, payload_json, "\"diagnostics\"") == null) return error.ExpectedDiagnosticsPayloadNotObserved;
             if (std.mem.indexOf(u8, payload_json, "bootstrap.host_dispatch_installed") == null) return error.ExpectedBootstrapDiagnosticNotObserved;
             if (std.mem.indexOf(u8, payload_json, "host.event_received") == null) return error.ExpectedHostEventDiagnosticNotObserved;
+            if (std.mem.indexOf(u8, payload_json, "\"authorityDetails\"") == null) return error.ExpectedAuthorityDetailsNotObserved;
+            if (std.mem.indexOf(u8, payload_json, "AUTHORITY_DENIED") == null) return error.ExpectedAuthorityDeniedReasonNotObserved;
         },
         .no_server, .http_404 => {
             if (native_window.navigation_diagnostics.last_completed_success != null and !native_window.navigation_diagnostics.last_completed_success.?) return;

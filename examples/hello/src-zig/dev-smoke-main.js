@@ -58,7 +58,11 @@ function dispatchHostMessage(message) {
     if (payload.ok) {
       pending.resolve(safeParse(payload.data_json))
     } else {
-      pending.reject(new Error(payload.error?.message ?? 'unknown invoke failure'))
+      const error = new Error(payload.error?.message ?? 'unknown invoke failure')
+      error.code = payload.error?.code
+      error.details_json = payload.error?.details_json
+      error.detailsJson = payload.error?.details_json
+      pending.reject(error)
     }
     return
   }
@@ -136,9 +140,29 @@ async function runSmoke() {
     const metadata = await invoke('app.getMetadata')
     append(`metadata => ${JSON.stringify(metadata)}`)
 
+    let authorityDetails
+    let authorityError
+    try {
+      await invoke('window.show')
+      append('authority-check => unexpected success')
+    } catch (error) {
+      const normalized = normalizeErrorPayload(error)
+      authorityError = normalized
+      authorityDetails = extractAuthorityDetails(normalized)
+      append(`authority-error => ${JSON.stringify(normalized)}`)
+      if (authorityDetails) {
+        append(`authority-details => ${JSON.stringify(authorityDetails)}`)
+      }
+      if (!authorityDetails) {
+        append('authority-details => missing')
+      }
+    }
+
     await emitFrontendEvent('hello.event', {
       from: 'hello-dev-smoke',
       transport: 'devUrl',
+      authorityError,
+      authorityDetails,
     })
   } catch (error) {
     append(`smoke failed => ${String(error)}`)
@@ -176,3 +200,22 @@ window.addEventListener('load', () => {
     void runSmoke()
   })
 })
+
+function normalizeErrorPayload(error) {
+  if (error instanceof Error) {
+    return {
+      message: error.message,
+      code: 'code' in error ? error.code : undefined,
+      details_json: 'details_json' in error ? error.details_json : undefined,
+      detailsJson: 'detailsJson' in error ? error.detailsJson : undefined,
+    }
+  }
+
+  return error
+}
+
+function extractAuthorityDetails(normalized) {
+  const raw = normalized?.details_json ?? normalized?.detailsJson
+  if (typeof raw !== 'string') return undefined
+  return safeParse(raw)
+}

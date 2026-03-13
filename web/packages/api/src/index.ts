@@ -418,7 +418,8 @@ function parseHostEnvelope(message: string | HostEnvelope): HostEnvelope | undef
 function createError(input: ZigdeskError): Error & ZigdeskError {
   const error = new Error(input.message) as Error & ZigdeskError
   error.code = input.code
-  error.details = input.details
+  error.details_json = input.details_json
+  error.details = input.details ?? asRecord(safeParseJson(input.details_json) as unknown)
   error.retryable = input.retryable
   return error
 }
@@ -439,6 +440,14 @@ function normalizeError(error: unknown): Error & ZigdeskError {
     code: 'IPC_INVALID_MESSAGE',
     message: String(error),
   })
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined
+  }
+
+  return value as Record<string, unknown>
 }
 
 function nextRequestId(): string {
