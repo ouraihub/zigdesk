@@ -17,6 +17,7 @@ pub const MockLogEntry = mock.MockLogEntry;
 pub const MockLogKind = mock.MockLogKind;
 pub const WindowsRuntime = windows.WindowsRuntime;
 pub const WindowsWindow = windows.WindowsWindow;
+pub const buildDiagnosticsSnapshotAlloc = windows.buildDiagnosticsSnapshotAlloc;
 
 test {
     std.testing.refAllDecls(@This());

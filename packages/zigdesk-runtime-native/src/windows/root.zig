@@ -6,6 +6,7 @@ pub const runtime = @import("runtime.zig");
 
 pub const WindowsRuntime = runtime.WindowsRuntime;
 pub const WindowsWindow = runtime.WindowsWindow;
+pub const buildDiagnosticsSnapshotAlloc = runtime.buildDiagnosticsSnapshotAlloc;
 
 test {
     std.testing.refAllDecls(@This());

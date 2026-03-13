@@ -372,27 +372,10 @@ fn runNoProtocolScenario(runtime: *runtime_native.WindowsRuntime, harness: *Smok
 
 fn printDiagnostics(runtime: *runtime_native.WindowsRuntime, harness: *SmokeHarness) void {
     const native_window = runtime.getWindowsWindow("main") orelse return;
-    std.debug.print("[hello dev smoke] resolved_target={s}\n", .{native_window.resolved_content_target orelse "<none>"});
-    std.debug.print(
-        "[hello dev smoke] navigation requested={d} committed={d} completed={d} success={any} nav_id={any} web_error={any}\n",
-        .{
-            native_window.navigation_diagnostics.request_count,
-            native_window.navigation_diagnostics.commit_count,
-            native_window.navigation_diagnostics.completed_count,
-            native_window.navigation_diagnostics.last_completed_success,
-            native_window.navigation_diagnostics.last_navigation_id,
-            native_window.navigation_diagnostics.last_web_error_status,
-        },
-    );
-    std.debug.print(
-        "[hello dev smoke] bridge_ready={} bootstrap_registered={} ipc_events={d} outcome={s}\n",
-        .{
-            native_window.bridge_ready,
-            native_window.bootstrap_script_registration_success,
-            harness.ipc_event_count,
-            @tagName(harness.outcome()),
-        },
-    );
+    const snapshot = runtime_native.buildDiagnosticsSnapshotAlloc(runtime.allocator, native_window, harness.ipc_event_count) catch return;
+    defer runtime.allocator.free(snapshot);
+    std.debug.print("[hello dev smoke] diagnostics.snapshot {s}\n", .{snapshot});
+    std.debug.print("[hello dev smoke] outcome={s}\n", .{@tagName(harness.outcome())});
 }
 
 fn assertScenarioOutcome(runtime: *runtime_native.WindowsRuntime, harness: *SmokeHarness) !void {

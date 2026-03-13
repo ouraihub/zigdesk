@@ -1928,6 +1928,60 @@ fn navigationCompletionFromArgs(args: ?*ICoreWebView2NavigationCompletedEventArg
     return snapshot;
 }
 
+pub fn buildDiagnosticsSnapshotAlloc(allocator: std.mem.Allocator, window_ptr: *const WindowsWindow, ipc_event_count: usize) ![]u8 {
+    var buffer: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer buffer.deinit(allocator);
+
+    const writer = buffer.writer(allocator);
+    try writer.writeAll("{\"resolvedTarget\":");
+    if (window_ptr.resolved_content_target) |target| {
+        try writeJsonString(writer, target);
+    } else {
+        try writer.writeAll("null");
+    }
+    try writer.writeAll(",\"bridgeReady\":");
+    try writer.writeAll(jsonBool(window_ptr.bridge_ready));
+    try writer.writeAll(",\"bootstrapRegistered\":");
+    try writer.writeAll(jsonBool(window_ptr.bootstrap_script_registration_success));
+    try writer.writeAll(",\"setupStage\":");
+    try writeJsonString(writer, window_ptr.last_setup_stage.asText());
+    try writer.writeAll(",\"setupHr\":");
+    if (window_ptr.last_setup_hresult) |hr| {
+        try writer.print("{d}", .{hr});
+    } else {
+        try writer.writeAll("null");
+    }
+    try writer.writeAll(",\"ipcEvents\":");
+    try writer.print("{d}", .{ipc_event_count});
+    try writer.writeAll(",\"navigation\":{");
+    try writer.writeAll("\"requested\":");
+    try writer.print("{d}", .{window_ptr.navigation_diagnostics.request_count});
+    try writer.writeAll(",\"committed\":");
+    try writer.print("{d}", .{window_ptr.navigation_diagnostics.commit_count});
+    try writer.writeAll(",\"completed\":");
+    try writer.print("{d}", .{window_ptr.navigation_diagnostics.completed_count});
+    try writer.writeAll(",\"lastCompletedSuccess\":");
+    if (window_ptr.navigation_diagnostics.last_completed_success) |is_success| {
+        try writer.writeAll(jsonBool(is_success));
+    } else {
+        try writer.writeAll("null");
+    }
+    try writer.writeAll(",\"lastNavigationId\":");
+    if (window_ptr.navigation_diagnostics.last_navigation_id) |navigation_id| {
+        try writer.print("{d}", .{navigation_id});
+    } else {
+        try writer.writeAll("null");
+    }
+    try writer.writeAll(",\"lastWebErrorStatus\":");
+    if (window_ptr.navigation_diagnostics.last_web_error_status) |web_error_status| {
+        try writer.print("{d}", .{web_error_status});
+    } else {
+        try writer.writeAll("null");
+    }
+    try writer.writeAll("}}");
+    return buffer.toOwnedSlice(allocator);
+}
+
 fn emitNavigationRuntimeEvent(window_ptr: *WindowsWindow, event_type: runtime_model.RuntimeEventType, target: []const u8) !void {
     const runtime = runtimeForWindow(window_ptr) orelse return;
     const payload_json = try buildNavigationEventPayload(window_ptr, target);

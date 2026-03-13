@@ -155,7 +155,6 @@ pub fn main() !void {
             native_window.last_setup_hresult,
         },
     );
-    std.debug.print("[zigdesk smoke] resolved_target={s}\n", .{native_window.resolved_content_target orelse "<none>"});
 
     if (keep_open) {
         std.debug.print("[zigdesk smoke] preview mode enabled, close the window manually after观察\n", .{});
@@ -163,15 +162,9 @@ pub fn main() !void {
 
     try runtime_value.run();
 
-    std.debug.print(
-        "[zigdesk smoke] diagnostics nav_requested={d} nav_committed={d} nav_completed={d} ipc_events={d}\n",
-        .{
-            harness.navigation_requested_count,
-            harness.navigation_committed_count,
-            harness.navigation_completed_count,
-            harness.ipc_event_count,
-        },
-    );
+    const snapshot = try runtime_native.buildDiagnosticsSnapshotAlloc(allocator, native_window, harness.ipc_event_count);
+    defer allocator.free(snapshot);
+    std.debug.print("[zigdesk smoke] diagnostics.snapshot {s}\n", .{snapshot});
 
     if (!harness.roundtrip_ok or harness.invoke_count == 0) {
         return error.SmokeRoundtripFailed;
