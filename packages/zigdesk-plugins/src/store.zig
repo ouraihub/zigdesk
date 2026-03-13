@@ -98,7 +98,7 @@ fn saveStoreFile(file_path: []const u8, store: *StoreFile) !void {
         try writer.writeAll(entry.value_ptr.*);
     }
     try writer.writeByte('}');
-    try common.writeFile(file_path, buffer.items);
+    try common.writeFileAtomic(file_path, buffer.items);
 }
 
 fn getValue(_: *anyopaque, context: core.CommandHandlerContext) !core.CommandResult {

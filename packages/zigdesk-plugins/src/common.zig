@@ -39,6 +39,25 @@ pub fn writeFile(path: []const u8, data: []const u8) !void {
     try std.fs.cwd().writeFile(.{ .sub_path = path, .data = data });
 }
 
+pub fn writeFileAtomic(path: []const u8, data: []const u8) !void {
+    if (std.fs.path.isAbsolute(path)) {
+        const parent = std.fs.path.dirname(path) orelse return error.ValueOutOfRange;
+        const basename = std.fs.path.basename(path);
+        var parent_dir = try std.fs.openDirAbsolute(parent, .{});
+        defer parent_dir.close();
+        return writeFileAtomicInDir(&parent_dir, basename, data);
+    }
+
+    if (std.fs.path.dirname(path)) |parent| {
+        try std.fs.cwd().makePath(parent);
+    }
+    const basename = std.fs.path.basename(path);
+    const parent_path = std.fs.path.dirname(path) orelse ".";
+    var parent_dir = try std.fs.cwd().openDir(parent_path, .{});
+    defer parent_dir.close();
+    return writeFileAtomicInDir(&parent_dir, basename, data);
+}
+
 pub fn makePath(path: []const u8) !void {
     if (std.fs.path.isAbsolute(path)) {
         const split = try splitAbsolutePath(path);
@@ -146,5 +165,24 @@ fn fromHex(ch: u8) !u8 {
         'a'...'f' => ch - 'a' + 10,
         'A'...'F' => ch - 'A' + 10,
         else => error.InvalidHex,
+    };
+}
+
+fn writeFileAtomicInDir(parent_dir: *std.fs.Dir, basename: []const u8, data: []const u8) !void {
+    const tmp_name = try std.fmt.allocPrint(std.heap.page_allocator, ".{s}.tmp", .{basename});
+    defer std.heap.page_allocator.free(tmp_name);
+
+    parent_dir.deleteFile(tmp_name) catch {};
+
+    const file = try parent_dir.createFile(tmp_name, .{ .truncate = true });
+    defer file.close();
+    try file.writeAll(data);
+
+    parent_dir.rename(tmp_name, basename) catch |err| switch (err) {
+        error.PathAlreadyExists => {
+            try parent_dir.deleteFile(basename);
+            try parent_dir.rename(tmp_name, basename);
+        },
+        else => return err,
     };
 }
