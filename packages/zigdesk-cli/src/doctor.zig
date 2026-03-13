@@ -1,4 +1,5 @@
 const std = @import("std");
+const project = @import("project.zig");
 
 pub const DoctorStatus = enum {
     ok,
@@ -60,6 +61,29 @@ pub fn runDoctor(allocator: std.mem.Allocator, project_dir: []const u8) !DoctorR
         .message = if (dirExists(permissions_path)) "found permissions directory" else "missing permissions directory",
     });
 
+    var loaded = project.loadProject(allocator, project_dir) catch null;
+    if (loaded) |*value| {
+        defer value.deinit();
+
+        const frontend_dist_path = try project.joinProjectPath(allocator, project_dir, &.{value.resolved_manifest.value.build.frontendDist});
+        defer allocator.free(frontend_dist_path);
+        const frontend_exists = fileExists(frontend_dist_path) or dirExists(frontend_dist_path);
+        try report.add(.{
+            .name = "build.frontendDist",
+            .status = if (frontend_exists) .ok else .warning,
+            .message = if (frontend_exists) "frontendDist path exists" else "frontendDist path does not exist yet",
+        });
+
+        const dev_url = value.resolved_manifest.value.build.devUrl;
+        try report.add(.{
+            .name = "build.devUrl",
+            .status = if (dev_url != null) .ok else .warning,
+            .message = if (dev_url != null) "devUrl configured" else "devUrl not configured",
+        });
+    } else {
+        try report.add(.{ .name = "project.parse", .status = .warning, .message = "unable to parse manifest for build diagnostics" });
+    }
+
     return report;
 }
 
@@ -87,8 +111,17 @@ test "doctor reports manifest and security directories" {
     var tmp_dir = std.testing.tmpDir(.{});
     defer tmp_dir.cleanup();
 
-    try tmp_dir.dir.writeFile(.{ .sub_path = "zigdesk.json", .data = "{}" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "zigdesk.json", .data = 
+        \\{
+        \\  "productName": "MyApp",
+        \\  "identifier": "com.example.myapp",
+        \\  "version": "0.1.0",
+        \\  "build": { "frontendDist": "./dist", "devUrl": "http://127.0.0.1:1420" },
+        \\  "app": { "windows": [{ "label": "main", "title": "Main" }] }
+        \\}
+    });
     try tmp_dir.dir.makeDir("capabilities");
+    try tmp_dir.dir.makeDir("dist");
 
     const root = try tmp_dir.dir.realpathAlloc(std.testing.allocator, ".");
     defer std.testing.allocator.free(root);
@@ -96,5 +129,5 @@ test "doctor reports manifest and security directories" {
     var report = try runDoctor(std.testing.allocator, root);
     defer report.deinit();
 
-    try std.testing.expect(report.checks.items.len >= 3);
+    try std.testing.expect(report.checks.items.len >= 5);
 }

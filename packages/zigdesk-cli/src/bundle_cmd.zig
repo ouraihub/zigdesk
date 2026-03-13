@@ -13,7 +13,8 @@ pub const BundleReport = struct {
 };
 
 pub fn runBundle(allocator: std.mem.Allocator, project_dir: []const u8, writer: anytype) !BundleReport {
-    var build_report = try build_cmd.runBuild(allocator, project_dir, writer);
+    var out = writer;
+    var build_report = try build_cmd.runBuild(allocator, project_dir, out);
     defer build_report.deinit();
 
     var loaded = try project.loadProject(allocator, project_dir);
@@ -39,7 +40,7 @@ pub fn runBundle(allocator: std.mem.Allocator, project_dir: []const u8, writer: 
     });
     defer bundle_report.deinit();
 
-    try writer.print("[bundle] wrote {s}\n", .{bundle_dir});
+    try out.print("[bundle] wrote {s}\n", .{bundle_dir});
 
     return .{ .allocator = allocator, .bundle_dir = bundle_dir };
 }

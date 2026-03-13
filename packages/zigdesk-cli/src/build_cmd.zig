@@ -16,6 +16,7 @@ pub const BuildReport = struct {
 };
 
 pub fn runBuild(allocator: std.mem.Allocator, project_dir: []const u8, writer: anytype) !BuildReport {
+    var out = writer;
     var loaded = try project.loadProject(allocator, project_dir);
     defer loaded.deinit();
 
@@ -59,9 +60,9 @@ pub fn runBuild(allocator: std.mem.Allocator, project_dir: []const u8, writer: a
         try frontend_dir.writeFile(.{ .sub_path = "MISSING_FRONTEND.txt", .data = "frontendDist directory was not found during build" });
     }
 
-    try writer.print("[codegen] wrote {s}\n", .{generated_dir});
-    try writer.print("[types] wrote {s}\n", .{types_dir});
-    try writer.print("[build] wrote {s}\n", .{build_dir});
+    try out.print("[codegen] wrote {s}\n", .{generated_dir});
+    try out.print("[types] wrote {s}\n", .{types_dir});
+    try out.print("[build] wrote {s}\n", .{build_dir});
 
     return .{
         .allocator = allocator,

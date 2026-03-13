@@ -1,5 +1,5 @@
 const std = @import("std");
-const codegen = @import("zigdesk-codegen");
+const project = @import("project.zig");
 
 pub const ProjectSummary = struct {
     allocator: std.mem.Allocator,
@@ -10,54 +10,35 @@ pub const ProjectSummary = struct {
     window_count: usize,
     capability_count: usize,
     permission_count: usize,
+    frontend_dist: []const u8,
+    dev_url: ?[]const u8,
 
     pub fn deinit(self: *ProjectSummary) void {
         self.allocator.free(self.product_name);
         self.allocator.free(self.identifier);
         self.allocator.free(self.version);
         self.allocator.free(self.platform);
+        self.allocator.free(self.frontend_dist);
+        if (self.dev_url) |value| self.allocator.free(value);
     }
 };
 
 pub fn inspectProject(allocator: std.mem.Allocator, project_dir: []const u8) !ProjectSummary {
-    const manifest_path = try std.fs.path.join(allocator, &.{ project_dir, "zigdesk.json" });
-    defer allocator.free(manifest_path);
-
-    const manifest_source = try readFileAlloc(allocator, manifest_path, 256 * 1024);
-    defer allocator.free(manifest_source);
-
-    var parsed_manifest = try codegen.parseManifest(allocator, manifest_source);
-    defer parsed_manifest.deinit();
-
-    const capabilities_path = try std.fs.path.join(allocator, &.{ project_dir, "capabilities" });
-    defer allocator.free(capabilities_path);
-    const permissions_path = try std.fs.path.join(allocator, &.{ project_dir, "permissions" });
-    defer allocator.free(permissions_path);
-
-    var loaded_capabilities = codegen.loadCapabilitiesFromDir(allocator, capabilities_path) catch codegen.LoadedCapabilities.init(allocator);
-    defer loaded_capabilities.deinit();
-    var loaded_permissions = codegen.loadPermissionsFromDir(allocator, permissions_path) catch codegen.LoadedPermissions.init(allocator);
-    defer loaded_permissions.deinit();
+    var loaded = try project.loadProject(allocator, project_dir);
+    defer loaded.deinit();
 
     return .{
         .allocator = allocator,
-        .product_name = try allocator.dupe(u8, parsed_manifest.value.productName),
-        .identifier = try allocator.dupe(u8, parsed_manifest.value.identifier),
-        .version = try allocator.dupe(u8, parsed_manifest.value.version),
-        .platform = try allocator.dupe(u8, "workspace"),
-        .window_count = parsed_manifest.value.app.windows.len,
-        .capability_count = loaded_capabilities.count(),
-        .permission_count = loaded_permissions.count(),
+        .product_name = try allocator.dupe(u8, loaded.resolved_manifest.value.productName),
+        .identifier = try allocator.dupe(u8, loaded.resolved_manifest.value.identifier),
+        .version = try allocator.dupe(u8, loaded.resolved_manifest.value.version),
+        .platform = try allocator.dupe(u8, (loaded.resolved_manifest.platform orelse project.currentPlatform()).asText()),
+        .window_count = loaded.resolved_manifest.value.app.windows.len,
+        .capability_count = loaded.loaded_capabilities.count(),
+        .permission_count = loaded.loaded_permissions.count(),
+        .frontend_dist = try allocator.dupe(u8, loaded.resolved_manifest.value.build.frontendDist),
+        .dev_url = if (loaded.resolved_manifest.value.build.devUrl) |value| try allocator.dupe(u8, value) else null,
     };
-}
-
-fn readFileAlloc(allocator: std.mem.Allocator, path: []const u8, max_bytes: usize) ![]u8 {
-    if (std.fs.path.isAbsolute(path)) {
-        const file = try std.fs.openFileAbsolute(path, .{});
-        defer file.close();
-        return file.readToEndAlloc(allocator, max_bytes);
-    }
-    return std.fs.cwd().readFileAlloc(allocator, path, max_bytes);
 }
 
 test "inspect project summarizes manifest and security files" {
@@ -68,7 +49,7 @@ test "inspect project summarizes manifest and security files" {
         \\  "productName": "MyApp",
         \\  "identifier": "com.example.myapp",
         \\  "version": "0.1.0",
-        \\  "build": { "frontendDist": "./dist" },
+        \\  "build": { "frontendDist": "./dist", "devUrl": "http://127.0.0.1:1420" },
         \\  "app": { "windows": [{ "label": "main", "title": "Main" }] }
         \\}
     });
@@ -97,6 +78,9 @@ test "inspect project summarizes manifest and security files" {
         owned.deinit();
     }
     try std.testing.expectEqualStrings("MyApp", summary.product_name);
+    try std.testing.expectEqualStrings("./dist", summary.frontend_dist);
+    try std.testing.expect(summary.dev_url != null);
+    try std.testing.expectEqualStrings("http://127.0.0.1:1420", summary.dev_url.?);
     try std.testing.expectEqual(@as(usize, 1), summary.window_count);
     try std.testing.expectEqual(@as(usize, 1), summary.capability_count);
     try std.testing.expectEqual(@as(usize, 1), summary.permission_count);

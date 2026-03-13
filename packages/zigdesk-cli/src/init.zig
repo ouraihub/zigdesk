@@ -19,6 +19,7 @@ pub const TemplateKind = enum {
 };
 
 pub fn runInit(allocator: std.mem.Allocator, project_dir: []const u8, template: TemplateKind, writer: anytype) !void {
+    var out = writer;
     var dir = try project.ensureProjectDir(project_dir);
     defer dir.close();
 
@@ -163,7 +164,7 @@ pub fn runInit(allocator: std.mem.Allocator, project_dir: []const u8, template: 
 
     try dir.writeFile(.{ .sub_path = "dist/index.html", .data = "<div id=\"app\">build placeholder</div>" });
 
-    try writer.print("[init] created project at {s} with template {s}\n", .{ project_dir, template.asText() });
+    try out.print("[init] created project at {s} with template {s}\n", .{ project_dir, template.asText() });
 }
 
 fn deriveProjectName(project_dir: []const u8) []const u8 {

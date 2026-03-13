@@ -11,6 +11,7 @@ pub const PluginNewReport = struct {
 };
 
 pub fn runPluginNew(allocator: std.mem.Allocator, project_dir: []const u8, plugin_name: []const u8, writer: anytype) !PluginNewReport {
+    var out = writer;
     const slug = try sanitizeSlug(allocator, plugin_name);
     defer allocator.free(slug);
 
@@ -90,7 +91,7 @@ pub fn runPluginNew(allocator: std.mem.Allocator, project_dir: []const u8, plugi
     defer allocator.free(readme);
     try dir.writeFile(.{ .sub_path = "README.md", .data = readme });
 
-    try writer.print("[plugin new] created {s}\n", .{plugin_dir});
+    try out.print("[plugin new] created {s}\n", .{plugin_dir});
     return .{ .allocator = allocator, .plugin_dir = plugin_dir };
 }
 

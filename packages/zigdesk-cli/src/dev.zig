@@ -18,6 +18,7 @@ pub const DevReport = struct {
 };
 
 pub fn runDev(allocator: std.mem.Allocator, project_dir: []const u8, writer: anytype) !DevReport {
+    var out = writer;
     var loaded = try project.loadProject(allocator, project_dir);
     defer loaded.deinit();
 
@@ -66,13 +67,13 @@ pub fn runDev(allocator: std.mem.Allocator, project_dir: []const u8, writer: any
     const session_file = try project.joinProjectPath(allocator, dev_dir, &.{"session.json"});
     errdefer allocator.free(session_file);
 
-    try writer.print("[codegen] ok -> {s}\n", .{generated_dir});
-    try writer.print("[frontend] devUrl={s}\n", .{dev_url});
+    try out.print("[codegen] ok -> {s}\n", .{generated_dir});
+    try out.print("[frontend] devUrl={s}\n", .{dev_url});
     if (loaded.resolved_manifest.value.build.beforeDevCommand) |command| {
-        try writer.print("[frontend] beforeDevCommand={s}\n", .{command});
+        try out.print("[frontend] beforeDevCommand={s}\n", .{command});
     }
-    try writer.print("[host-build] ready -> {s}\n", .{dev_dir});
-    try writer.writeAll("[host-run] pending -> external launcher wiring is not implemented yet\n");
+    try out.print("[host-build] ready -> {s}\n", .{dev_dir});
+    try out.writeAll("[host-run] pending -> external launcher wiring is not implemented yet\n");
 
     return .{
         .allocator = allocator,
