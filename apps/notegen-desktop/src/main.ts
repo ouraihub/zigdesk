@@ -1,16 +1,7 @@
-type InvokeResponseEnvelope = {
-  kind: 'response'
-  id?: string
-  ok: boolean
-  data?: unknown
-  data_json?: string
-  error?: unknown
-}
+import { invoke, setupHostBridge } from '../../../web/packages/api/src/index'
+import type { BridgeDiagnostic, InvokeResponseEnvelope } from '../../../web/packages/api/src/protocol'
 
 type NotegenWindow = Window & {
-  __ZIGDESK_INTERNAL__?: {
-    postMessage?: (message: string) => void | Promise<void>
-  }
   __ZIGDESK_HOST_DISPATCH__?: (message: string | InvokeResponseEnvelope) => void
   __ZIGDESK_BOOTSTRAP_READY__?: boolean
   __ZIGDESK_CURRENT_WINDOW_LABEL__?: string
@@ -41,43 +32,28 @@ const shell: ShellElements = {
   statusPill: document.getElementById('shell-status'),
 }
 
-let requestSequence = 0
+const bridgeDiagnostics: BridgeDiagnostic['kind'][] = []
 
-bridgeWindow.__ZIGDESK_HOST_DISPATCH__ = bridgeWindow.__ZIGDESK_HOST_DISPATCH__ ?? ((message) => {
-  const envelope = parseEnvelope(message)
-  if (!envelope || envelope.kind !== 'response') {
-    return
-  }
-
-  if (envelope.ok) {
-    const data = envelope.data ?? safeParseJson(envelope.data_json)
-    setShellStatus('Host reachable')
-    append(`metadata => ${JSON.stringify(data, null, 2)}`)
-    return
-  }
-
-  setShellStatus('Host returned error', true)
-  append(`error => ${JSON.stringify(envelope.error ?? {}, null, 2)}`)
+setupHostBridge({
+  diagnostics(event) {
+    bridgeDiagnostics.push(event.kind)
+    append(`diag => ${event.kind}`)
+  },
 })
 
 renderRuntimeState()
 renderInitialOutput()
 
 shell.metadataButton?.addEventListener('click', async () => {
-  const bridge = bridgeWindow.__ZIGDESK_INTERNAL__
-  if (!bridge || typeof bridge.postMessage !== 'function') {
-    setShellStatus('Internal bridge unavailable', true)
-    append('internal bridge unavailable')
-    return
-  }
-
-  requestSequence += 1
   setShellStatus('Invoking app.getMetadata …')
-  await bridge.postMessage(JSON.stringify({
-    id: `req_${requestSequence}`,
-    kind: 'invoke',
-    command: 'app.getMetadata',
-  }))
+  try {
+    const data = await invoke('app.getMetadata')
+    setShellStatus('Host reachable')
+    append(`metadata => ${JSON.stringify(data, null, 2)}`)
+  } catch (error) {
+    setShellStatus('Host returned error', true)
+    append(`error => ${JSON.stringify(normalizeErrorPayload(error), null, 2)}`)
+  }
 })
 
 function renderShellMarkup(): string {
@@ -191,6 +167,7 @@ function renderRuntimeState(): void {
 function renderInitialOutput(): void {
   append('single-window shell mounted')
   append('ready for D2 workspace UI, D3 note list binding, D4 editor binding, and D6 settings view')
+  append(`diag-count=${bridgeDiagnostics.length}`)
 }
 
 function setShellStatus(message: string, isError = false): void {
@@ -210,19 +187,6 @@ function append(message: string): void {
   shell.output.textContent += `${message}\n`
 }
 
-function parseEnvelope(message: string | InvokeResponseEnvelope): InvokeResponseEnvelope | null {
-  if (typeof message !== 'string') {
-    return message
-  }
-
-  const parsed = safeParseJson(message)
-  if (!parsed || typeof parsed !== 'object') {
-    return null
-  }
-
-  return parsed as InvokeResponseEnvelope
-}
-
 function safeParseJson(value: string | undefined): unknown {
   if (!value) {
     return undefined
@@ -233,6 +197,17 @@ function safeParseJson(value: string | undefined): unknown {
   } catch {
     return undefined
   }
+}
+
+function normalizeErrorPayload(error: unknown): unknown {
+  if (error instanceof Error) {
+    return {
+      message: error.message,
+      code: 'code' in error ? (error as Error & { code?: string }).code : undefined,
+    }
+  }
+
+  return error
 }
 
 function installInlineStyles(): void {
