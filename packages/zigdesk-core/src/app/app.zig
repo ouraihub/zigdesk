@@ -225,7 +225,13 @@ pub const App = struct {
         }
 
         if (!decision.allow) {
-            return self.sendInvokeError(message.meta.window_label, request.id, decision.toAppError("authority denied command invocation"));
+            var app_error = decision.toAppError("authority denied command invocation");
+            const authority_details = decision.toDetailsJsonAlloc(self.allocator) catch null;
+            defer if (authority_details) |details_json| self.allocator.free(details_json);
+            if (authority_details) |details_json| {
+                app_error = app_error.withDetailsJson(details_json);
+            }
+            return self.sendInvokeError(message.meta.window_label, request.id, app_error);
         }
 
         const handler = self.command_registry.getHandler(request.command) orelse {
@@ -273,6 +279,7 @@ pub const App = struct {
                         .code = app_error.code,
                         .message = app_error.message,
                         .retryable = app_error.retryable,
+                        .details_json = app_error.details_json,
                     },
                 };
                 const encoded = try response.toJsonAlloc(self.allocator);

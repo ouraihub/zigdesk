@@ -64,6 +64,7 @@ pub const BootstrapErrorPayload = struct {
     code: []const u8,
     message: []const u8,
     retryable: ?bool = null,
+    details_json: ?[]const u8 = null,
 
     pub fn writeJson(self: BootstrapErrorPayload, writer: anytype) !void {
         try writer.writeByte('{');
@@ -72,6 +73,9 @@ pub const BootstrapErrorPayload = struct {
         try writeStringField(writer, &first, "message", self.message);
         if (self.retryable) |retryable| {
             try writeBoolField(writer, &first, "retryable", retryable);
+        }
+        if (self.details_json) |details_json| {
+            try writeStringField(writer, &first, "details_json", details_json);
         }
         try writer.writeByte('}');
     }

@@ -152,7 +152,82 @@ pub const AuthorityDecision = struct {
 
         return foundation.ErrorMapping.authorityDenied(message, null);
     }
+
+    pub fn toDetailsJsonAlloc(self: AuthorityDecision, allocator: std.mem.Allocator) ![]u8 {
+        var buffer: std.ArrayListUnmanaged(u8) = .empty;
+        errdefer buffer.deinit(allocator);
+
+        const writer = buffer.writer(allocator);
+        try writer.writeByte('{');
+        var first = true;
+        try writeStringArrayField(writer, &first, "matchedCapabilities", self.matched_capabilities);
+        try writeStringArrayField(writer, &first, "matchedPermissions", self.matched_permissions);
+        if (self.reason) |reason| {
+            try writeStringField(writer, &first, "reason", reason);
+        }
+        try beginObjectField(writer, &first, "resolvedScope");
+        try writeResolvedScope(writer, self.resolved_scope);
+        try writer.writeByte('}');
+        return buffer.toOwnedSlice(allocator);
+    }
 };
+
+fn writeResolvedScope(writer: anytype, resolved_scope: ResolvedScope) !void {
+    try writer.writeByte('{');
+    var first = true;
+    try writeStringArrayField(writer, &first, "pathAllow", resolved_scope.path_allow);
+    try writeStringArrayField(writer, &first, "pathDeny", resolved_scope.path_deny);
+    try writeStringArrayField(writer, &first, "urlAllow", resolved_scope.url_allow);
+    try writeStringArrayField(writer, &first, "urlDeny", resolved_scope.url_deny);
+    try writeStringArrayField(writer, &first, "connectionAllow", resolved_scope.connection_allow);
+    try writeStringArrayField(writer, &first, "connectionDeny", resolved_scope.connection_deny);
+    try writeStringArrayField(writer, &first, "storeNameAllow", resolved_scope.store_name_allow);
+    try writeStringArrayField(writer, &first, "storeNameDeny", resolved_scope.store_name_deny);
+    try writer.writeByte('}');
+}
+
+fn writeStringField(writer: anytype, first: *bool, name: []const u8, value: []const u8) !void {
+    if (!first.*) try writer.writeByte(',');
+    first.* = false;
+    try writeJsonString(writer, name);
+    try writer.writeByte(':');
+    try writeJsonString(writer, value);
+}
+
+fn writeStringArrayField(writer: anytype, first: *bool, name: []const u8, values: []const []const u8) !void {
+    if (!first.*) try writer.writeByte(',');
+    first.* = false;
+    try writeJsonString(writer, name);
+    try writer.writeByte(':');
+    try writer.writeByte('[');
+    for (values, 0..) |value, index| {
+        if (index != 0) try writer.writeByte(',');
+        try writeJsonString(writer, value);
+    }
+    try writer.writeByte(']');
+}
+
+fn beginObjectField(writer: anytype, first: *bool, name: []const u8) !void {
+    if (!first.*) try writer.writeByte(',');
+    first.* = false;
+    try writeJsonString(writer, name);
+    try writer.writeByte(':');
+}
+
+fn writeJsonString(writer: anytype, value: []const u8) !void {
+    try writer.writeByte('"');
+    for (value) |char| {
+        switch (char) {
+            '"' => try writer.writeAll("\\\""),
+            '\\' => try writer.writeAll("\\\\"),
+            '\n' => try writer.writeAll("\\n"),
+            '\r' => try writer.writeAll("\\r"),
+            '\t' => try writer.writeAll("\\t"),
+            else => try writer.writeByte(char),
+        }
+    }
+    try writer.writeByte('"');
+}
 
 test "authority context and decision models stay stable" {
     const descriptor = CommandDescriptor{

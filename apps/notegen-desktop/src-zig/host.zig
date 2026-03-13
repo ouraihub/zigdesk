@@ -20,6 +20,7 @@ const TestErrorPayload = struct {
     code: []const u8,
     message: []const u8,
     retryable: ?bool = null,
+    details_json: ?[]const u8 = null,
 };
 
 const TestResponseEnvelope = struct {
@@ -286,6 +287,57 @@ test "host workspace invoke returns structured error for invalid payload" {
     try std.testing.expect(!envelope.value.ok);
     try std.testing.expect(envelope.value.@"error" != null);
     try std.testing.expect(std.mem.eql(u8, envelope.value.@"error".?.code, "VALIDATION_VALUE_OUT_OF_RANGE"));
+}
+
+test "host authority denial includes structured diagnostics details" {
+    var mock_runtime_value = runtime_mock.init(std.testing.allocator, .{});
+    defer mock_runtime_value.deinit();
+
+    var builder = core.AppBuilder.init(std.testing.allocator);
+    defer builder.deinit();
+
+    var product_host = try Host.init(std.testing.allocator);
+    defer product_host.deinit();
+
+    _ = builder.withManifest(.{
+        .platform = .windows,
+        .value = .{
+            .productName = "NoteGen Desktop",
+            .identifier = "com.example.notegen-desktop",
+            .version = "0.1.0",
+            .build = .{ .frontendDist = "./dist" },
+            .app = .{
+                .windows = &.{.{ .label = "main", .title = "Main" }},
+                .security = .{ .capabilities = &.{"main-desktop"} },
+            },
+        },
+    }).withRuntime(mock_runtime_value.asRuntime()).withCapabilities(&.{.{
+        .identifier = "main-desktop",
+        .windows = &.{"main"},
+        .origins = &.{"app://local"},
+        .permissions = &.{"workspace.default"},
+    }}).withPermissions(&.{.{
+        .identifier = "workspace.default",
+        .commands = .{ .allow = &.{ workspace.CommandNames.select_root, workspace.CommandNames.get_current } },
+    }});
+
+    try product_host.configureBuilder(&builder);
+    _ = try builder.withPlugin(plugins.createAppPlugin());
+
+    var app_value = try builder.build();
+    defer app_value.deinit();
+    try app_value.run();
+
+    const message = try invokeAndReadLatest(&mock_runtime_value, "req_authority_err_01", settings.CommandNames.get, null);
+    var envelope = try parseResponseEnvelope(std.testing.allocator, message);
+    defer envelope.deinit();
+    try std.testing.expect(!envelope.value.ok);
+    try std.testing.expect(envelope.value.@"error" != null);
+    try std.testing.expect(std.mem.eql(u8, envelope.value.@"error".?.code, "AUTHORITY_DENIED"));
+    try std.testing.expect(envelope.value.@"error".?.details_json != null);
+    try std.testing.expect(std.mem.indexOf(u8, envelope.value.@"error".?.details_json.?, "matchedCapabilities") != null);
+    try std.testing.expect(std.mem.indexOf(u8, envelope.value.@"error".?.details_json.?, "main-desktop") != null);
+    try std.testing.expect(std.mem.indexOf(u8, envelope.value.@"error".?.details_json.?, "AUTHORITY_DENIED") != null);
 }
 
 test "host settings invoke persists across app restart" {
