@@ -13,7 +13,12 @@ const plugin = @import("../plugin/root.zig");
 
 pub const AppError = foundation.AppError;
 pub const Logger = foundation.Logger;
+pub const LogSink = foundation.LogSink;
+pub const LogField = foundation.LogField;
 pub const MemorySink = foundation.MemorySink;
+pub const MultiSink = foundation.MultiSink;
+pub const TraceContext = foundation.TraceContext;
+pub const TraceContextProvider = foundation.TraceContextProvider;
 pub const Runtime = runtime.Runtime;
 pub const RuntimeEvent = runtime.RuntimeEvent;
 pub const RuntimeEventHandler = runtime.RuntimeEventHandler;
@@ -59,14 +64,33 @@ pub const FrontendSourceMode = enum {
     dev_server,
 };
 
+const RequestTraceState = struct {
+    context: TraceContext = .{},
+
+    fn current(ptr: *anyopaque) TraceContext {
+        const self: *@This() = @ptrCast(@alignCast(ptr));
+        return self.context;
+    }
+
+    fn set(self: *@This(), next: TraceContext) void {
+        self.context = next;
+    }
+
+    fn clear(self: *@This()) void {
+        self.context = .{};
+    }
+};
+
 pub const App = struct {
     allocator: std.mem.Allocator,
     manifest: ResolvedManifest,
     runtime: Runtime,
     capabilities: []const Capability,
     permissions: []const Permission,
-    logger_sink: MemorySink,
+    logger_sink: *MemorySink,
+    logger_multi_sink: ?*MultiSink = null,
     logger: Logger,
+    trace_state: *RequestTraceState,
     command_registry: CommandRegistry,
     window_registry: WindowRegistry,
     state_container: StateContainer,
@@ -87,7 +111,13 @@ pub const App = struct {
         self.window_registry.deinit();
         self.command_registry.deinit();
         self.logger.deinit();
+        if (self.logger_multi_sink) |value| {
+            value.deinit();
+            self.allocator.destroy(value);
+        }
         self.logger_sink.deinit();
+        self.allocator.destroy(self.logger_sink);
+        self.allocator.destroy(self.trace_state);
     }
 
     pub fn run(self: *Self) !void {
@@ -197,13 +227,40 @@ pub const App = struct {
     }
 
     fn handleInvoke(self: *Self, message: IpcMessage, request: BootstrapInvokeRequest) !void {
+        const invoke_started_ms = std.time.milliTimestamp();
+        const trace_id = request.trace_id orelse message.meta.trace_id orelse request.id;
+        const request_context = TraceContext{
+            .trace_id = trace_id,
+            .request_id = request.id,
+        };
+        self.trace_state.set(request_context);
+        defer self.trace_state.clear();
+
+        var request_logger = self.logger.child("core").child("invoke").withFields(&.{
+            LogField.string("command", request.command),
+            LogField.string("window", message.meta.window_label),
+            LogField.string("webview", message.meta.webview_label),
+            LogField.string("origin", message.meta.origin),
+        });
+        request_logger.info("invoke received", &.{});
+
         const descriptor_ptr = self.command_registry.getDescriptor(request.command);
         if (descriptor_ptr == null) {
             const app_error = foundation.ErrorMapping.methodNotFound(request.command);
-            return self.sendInvokeError(message.meta.window_label, request.id, app_error);
+            request_logger.warn("invoke method not found", &.{
+                LogField.string("errorCode", app_error.code),
+                LogField.uint("durationMs", elapsedSinceMs(invoke_started_ms)),
+            });
+            return self.sendInvokeError(message.meta.window_label, request.id, trace_id, app_error);
         }
 
         const descriptor = descriptor_ptr.?;
+
+        self.trace_state.set(.{
+            .trace_id = trace_id,
+            .request_id = request.id,
+            .span_id = "authority",
+        });
 
         const decision = try authority.DecisionEngine.evaluate(
             self.allocator,
@@ -224,6 +281,17 @@ pub const App = struct {
             owned.deinit();
         }
 
+        var authority_logger = authority.AuthorityLogger.init(&self.logger);
+        try authority_logger.recordDecision(self.allocator, .{
+            .platform = self.manifest.platform orelse .windows,
+            .window_label = message.meta.window_label,
+            .webview_label = message.meta.webview_label,
+            .origin = message.meta.origin,
+            .command_name = request.command,
+            .payload_json = request.payload_json,
+            .command_descriptor = descriptor.*,
+        }, decision);
+
         if (!decision.allow) {
             var app_error = decision.toAppError("authority denied command invocation");
             const authority_details = decision.toDetailsJsonAlloc(self.allocator) catch null;
@@ -231,13 +299,28 @@ pub const App = struct {
             if (authority_details) |details_json| {
                 app_error = app_error.withDetailsJson(details_json);
             }
-            return self.sendInvokeError(message.meta.window_label, request.id, app_error);
+            request_logger.warn("invoke denied by authority", &.{
+                LogField.string("errorCode", app_error.code),
+                LogField.uint("durationMs", elapsedSinceMs(invoke_started_ms)),
+            });
+            return self.sendInvokeError(message.meta.window_label, request.id, trace_id, app_error);
         }
 
         const handler = self.command_registry.getHandler(request.command) orelse {
             const app_error = foundation.ErrorMapping.methodNotFound(request.command);
-            return self.sendInvokeError(message.meta.window_label, request.id, app_error);
+            request_logger.warn("invoke handler missing", &.{
+                LogField.string("errorCode", app_error.code),
+                LogField.uint("durationMs", elapsedSinceMs(invoke_started_ms)),
+            });
+            return self.sendInvokeError(message.meta.window_label, request.id, trace_id, app_error);
         };
+
+        self.trace_state.set(.{
+            .trace_id = trace_id,
+            .request_id = request.id,
+            .span_id = "command",
+        });
+        request_logger.info("invoke dispatch started", &.{});
 
         const command_result = handler.invoke(.{
             .allocator = self.allocator,
@@ -245,35 +328,66 @@ pub const App = struct {
             .window_label = message.meta.window_label,
             .webview_label = message.meta.webview_label,
             .origin = message.meta.origin,
+            .request_id = request.id,
+            .trace_id = trace_id,
+            .span_id = "command",
+            .logger = &self.logger,
             .state = &self.state_container,
             .event_bus = &self.event_bus,
             .window_registry = &self.window_registry,
         }) catch |err| {
-            return self.sendInvokeError(message.meta.window_label, request.id, foundation.ErrorMapping.fromInternalError(err, .{}));
+            const app_error = foundation.ErrorMapping.fromInternalError(err, .{});
+            request_logger.@"error"("invoke dispatch failed", &.{
+                LogField.string("errorCode", app_error.code),
+                LogField.uint("durationMs", elapsedSinceMs(invoke_started_ms)),
+            });
+            return self.sendInvokeError(message.meta.window_label, request.id, trace_id, app_error);
         };
         defer if (command_result.owned_response_json and command_result.response_json != null) {
             self.allocator.free(command_result.response_json.?);
         };
 
+        request_logger.info("invoke dispatch completed", &.{
+            LogField.boolean("hasResponse", command_result.response_json != null),
+            LogField.uint("durationMs", elapsedSinceMs(invoke_started_ms)),
+        });
+
         if (self.window_registry.getWindow(message.meta.window_label)) |window_model| {
             if (window_model.runtime_window) |runtime_window| {
+                self.trace_state.set(.{
+                    .trace_id = trace_id,
+                    .request_id = request.id,
+                    .span_id = "response",
+                });
                 const response = BootstrapResponseEnvelope{
                     .id = request.id,
+                    .trace_id = trace_id,
                     .ok = true,
                     .data_json = command_result.response_json,
                 };
                 const encoded = try response.toJsonAlloc(self.allocator);
                 defer self.allocator.free(encoded);
                 try runtime_window.emitToWebview(encoded);
+                request_logger.info("invoke response emitted", &.{
+                    LogField.boolean("ok", true),
+                    LogField.uint("durationMs", elapsedSinceMs(invoke_started_ms)),
+                });
             }
         }
     }
 
-    fn sendInvokeError(self: *Self, window_label: []const u8, request_id: []const u8, app_error: AppError) !void {
+    fn elapsedSinceMs(started_ms: i64) u64 {
+        const now_ms = std.time.milliTimestamp();
+        const elapsed_ms = @max(@as(i64, 0), now_ms - started_ms);
+        return @intCast(elapsed_ms);
+    }
+
+    fn sendInvokeError(self: *Self, window_label: []const u8, request_id: []const u8, trace_id: ?[]const u8, app_error: AppError) !void {
         if (self.window_registry.getWindow(window_label)) |window_model| {
             if (window_model.runtime_window) |runtime_window| {
                 const response = BootstrapResponseEnvelope{
                     .id = request_id,
+                    .trace_id = trace_id,
                     .ok = false,
                     .@"error" = .{
                         .code = app_error.code,
@@ -298,6 +412,7 @@ pub const AppBuilder = struct {
     permissions: []const Permission = &.{},
     frontend_source_mode: FrontendSourceMode = .bundled,
     dev_url_override: ?[]const u8 = null,
+    external_log_sink: ?LogSink = null,
     commands: std.ArrayListUnmanaged(CommandRegistration) = .empty,
     plugins: std.ArrayListUnmanaged(PluginRegistration) = .empty,
 
@@ -343,6 +458,11 @@ pub const AppBuilder = struct {
         return self;
     }
 
+    pub fn withLogSink(self: *Self, sink: LogSink) *Self {
+        self.external_log_sink = sink;
+        return self;
+    }
+
     pub fn withCommand(self: *Self, registration: CommandRegistration) !*Self {
         try self.commands.append(self.allocator, registration);
         return self;
@@ -358,8 +478,17 @@ pub const AppBuilder = struct {
         const runtime_value = self.runtime orelse return error.MissingRuntime;
         const frontend_source = try self.resolveFrontendSource(manifest);
 
-        var logger_sink = MemorySink.init(self.allocator, 64);
-        const logger = Logger.init(logger_sink.asLogSink(), .info);
+        const logger_sink = try self.allocator.create(MemorySink);
+        logger_sink.* = MemorySink.init(self.allocator, 64);
+        errdefer {
+            logger_sink.deinit();
+            self.allocator.destroy(logger_sink);
+        }
+
+        const trace_state = try self.allocator.create(RequestTraceState);
+        errdefer self.allocator.destroy(trace_state);
+        trace_state.* = .{};
+
         var app = App{
             .allocator = self.allocator,
             .manifest = manifest,
@@ -367,7 +496,8 @@ pub const AppBuilder = struct {
             .capabilities = self.capabilities,
             .permissions = self.permissions,
             .logger_sink = logger_sink,
-            .logger = logger,
+            .trace_state = trace_state,
+            .logger = undefined,
             .command_registry = CommandRegistry.init(self.allocator),
             .window_registry = WindowRegistry.init(self.allocator),
             .state_container = StateContainer.init(self.allocator),
@@ -377,6 +507,39 @@ pub const AppBuilder = struct {
             .plugin_manager = PluginManager.init(self.allocator),
         };
         errdefer app.deinit();
+
+        if (self.external_log_sink) |external_log_sink| {
+            app.logger_multi_sink = try self.allocator.create(MultiSink);
+            errdefer self.allocator.destroy(app.logger_multi_sink.?);
+            app.logger_multi_sink.?.* = try MultiSink.init(self.allocator, &.{
+                app.logger_sink.asLogSink(),
+                external_log_sink,
+            });
+            app.logger = Logger.initWithOptions(app.logger_multi_sink.?.asLogSink(), .{
+                .min_level = .info,
+                .trace_context_provider = .{
+                    .ptr = @ptrCast(app.trace_state),
+                    .current = RequestTraceState.current,
+                },
+            });
+        } else {
+            app.logger = Logger.initWithOptions(app.logger_sink.asLogSink(), .{
+                .min_level = .info,
+                .trace_context_provider = .{
+                    .ptr = @ptrCast(app.trace_state),
+                    .current = RequestTraceState.current,
+                },
+            });
+        }
+
+        app.event_bus.setTraceContextProvider(.{
+            .ptr = @ptrCast(app.trace_state),
+            .current = RequestTraceState.current,
+        });
+        app.channel_hub.setTraceContextProvider(.{
+            .ptr = @ptrCast(app.trace_state),
+            .current = RequestTraceState.current,
+        });
 
         try app.state_container.putValue(ResolvedManifest, "core.manifest", manifest);
 
@@ -519,11 +682,27 @@ test "app handles invoke through runtime bridge and returns response" {
     const mock = @import("zigdesk-runtime-native").MockRuntime;
 
     const Capture = struct {
+        allocator: std.mem.Allocator,
         count: usize = 0,
+        trace_id: ?[]const u8 = null,
+        request_id: ?[]const u8 = null,
+        span_id: ?[]const u8 = null,
 
-        fn call(ptr: *anyopaque, _: command.CommandHandlerContext) !CommandResult {
+        fn deinit(self: *@This()) void {
+            if (self.trace_id) |value| self.allocator.free(value);
+            if (self.request_id) |value| self.allocator.free(value);
+            if (self.span_id) |value| self.allocator.free(value);
+        }
+
+        fn call(ptr: *anyopaque, context: command.CommandHandlerContext) !CommandResult {
             const self: *@This() = @ptrCast(@alignCast(ptr));
             self.count += 1;
+            if (self.trace_id) |value| self.allocator.free(value);
+            if (self.request_id) |value| self.allocator.free(value);
+            if (self.span_id) |value| self.allocator.free(value);
+            self.trace_id = if (context.trace_id) |value| try self.allocator.dupe(u8, value) else null;
+            self.request_id = if (context.request_id) |value| try self.allocator.dupe(u8, value) else null;
+            self.span_id = if (context.span_id) |value| try self.allocator.dupe(u8, value) else null;
             return .{ .response_json = "{\"app\":\"ok\"}" };
         }
     };
@@ -534,7 +713,8 @@ test "app handles invoke through runtime bridge and returns response" {
     var builder = AppBuilder.init(std.testing.allocator);
     defer builder.deinit();
 
-    var capture = Capture{};
+    var capture = Capture{ .allocator = std.testing.allocator };
+    defer capture.deinit();
     _ = builder.withManifest(.{
         .platform = .windows,
         .value = .{
@@ -570,15 +750,93 @@ test "app handles invoke through runtime bridge and returns response" {
         .webview_label = "main",
         .origin = "app://local",
         .request_id = "req_01",
+        .trace_id = "trc_cmd_01",
     }, .{
         .id = "req_01",
+        .trace_id = "trc_cmd_01",
         .command = "app.getMetadata",
         .payload_json = "{}",
     });
 
     const mock_window = mock_runtime.getMockWindow("main").?;
     try std.testing.expectEqual(@as(usize, 1), capture.count);
+    try std.testing.expectEqualStrings("trc_cmd_01", capture.trace_id.?);
+    try std.testing.expectEqualStrings("req_01", capture.request_id.?);
+    try std.testing.expectEqualStrings("command", capture.span_id.?);
     try std.testing.expect(std.mem.indexOf(u8, mock_window.latestEmittedMessage().?, "\"kind\":\"response\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, mock_window.latestEmittedMessage().?, "\"ok\":true") != null);
+    try std.testing.expect(std.mem.indexOf(u8, mock_window.latestEmittedMessage().?, "\"trace_id\":\"trc_cmd_01\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, mock_window.latestEmittedMessage().?, "\"data_json\":\"{\\\"app\\\":\\\"ok\\\"}\"") != null);
+    try std.testing.expect(app.logger_sink.count() > 0);
+    try std.testing.expectEqualStrings("trc_cmd_01", app.logger_sink.latest().?.trace_id.?);
+    try std.testing.expectEqualStrings("req_01", app.logger_sink.latest().?.request_id.?);
+    try std.testing.expect(app.logger_sink.latest().?.duration_ms != null);
+}
+
+test "app returns trace id on invoke error responses" {
+    const mock = @import("zigdesk-runtime-native").MockRuntime;
+
+    const Capture = struct {
+        fn call(_: *anyopaque, _: command.CommandHandlerContext) !CommandResult {
+            return error.UnexpectedFailure;
+        }
+    };
+
+    var mock_runtime = mock.init(std.testing.allocator, .{});
+    defer mock_runtime.deinit();
+
+    var builder = AppBuilder.init(std.testing.allocator);
+    defer builder.deinit();
+
+    _ = builder.withManifest(.{
+        .platform = .windows,
+        .value = .{
+            .productName = "MyApp",
+            .identifier = "com.example.myapp",
+            .version = "0.1.0",
+            .build = .{ .frontendDist = "./dist" },
+            .app = .{
+                .windows = &.{.{ .label = "main", .title = "Main" }},
+                .security = .{ .capabilities = &.{"main-desktop"} },
+            },
+        },
+    }).withRuntime(mock_runtime.asRuntime()).withCapabilities(&.{.{
+        .identifier = "main-desktop",
+        .windows = &.{"main"},
+        .origins = &.{"app://local"},
+        .permissions = &.{"app.default"},
+    }}).withPermissions(&.{.{
+        .identifier = "app.default",
+        .commands = .{ .allow = &.{"app.getMetadata"} },
+    }});
+    _ = try builder.withCommand(.{
+        .descriptor = .{ .name = "app.getMetadata", .plugin_id = "app" },
+        .handler = .{ .ptr = @ptrFromInt(1), .call = Capture.call },
+    });
+
+    var app = try builder.build();
+    defer app.deinit();
+    try app.run();
+
+    try mock_runtime.simulateFrontendInvoke(.{
+        .window_label = "main",
+        .webview_label = "main",
+        .origin = "app://local",
+        .request_id = "req_err_01",
+        .trace_id = "trc_err_01",
+    }, .{
+        .id = "req_err_01",
+        .trace_id = "trc_err_01",
+        .command = "app.getMetadata",
+        .payload_json = "{}",
+    });
+
+    const mock_window = mock_runtime.getMockWindow("main").?;
+    const latest = mock_window.latestEmittedMessage().?;
+    try std.testing.expect(std.mem.indexOf(u8, latest, "\"ok\":false") != null);
+    try std.testing.expect(std.mem.indexOf(u8, latest, "\"trace_id\":\"trc_err_01\"") != null);
+    try std.testing.expect(app.logger_sink.count() > 0);
+    try std.testing.expectEqualStrings("trc_err_01", app.logger_sink.latest().?.trace_id.?);
+    try std.testing.expectEqualStrings(foundation.ErrorCodes.CORE_INTERNAL_ERROR, app.logger_sink.latest().?.error_code.?);
+    try std.testing.expect(app.logger_sink.latest().?.duration_ms != null);
 }

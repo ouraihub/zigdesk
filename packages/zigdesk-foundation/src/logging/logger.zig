@@ -88,9 +88,43 @@ pub const Logger = struct {
             record.request_id = trace_context.request_id;
         }
 
+        record.error_code = extractErrorCode(fields);
+        record.duration_ms = extractDurationMs(fields);
+
         self.sink.write(&record);
     }
 };
+
+fn extractErrorCode(fields: []const LogField) ?[]const u8 {
+    for (fields) |field| {
+        if (!std.mem.eql(u8, field.key, "errorCode") and !std.mem.eql(u8, field.key, "error_code")) {
+            continue;
+        }
+
+        switch (field.value) {
+            .string => |text| return text,
+            else => {},
+        }
+    }
+
+    return null;
+}
+
+fn extractDurationMs(fields: []const LogField) ?u64 {
+    for (fields) |field| {
+        if (!std.mem.eql(u8, field.key, "durationMs") and !std.mem.eql(u8, field.key, "duration_ms")) {
+            continue;
+        }
+
+        switch (field.value) {
+            .uint => |value| return value,
+            .int => |value| if (value >= 0) return @intCast(value),
+            else => {},
+        }
+    }
+
+    return null;
+}
 
 pub const SubsystemLogger = struct {
     logger: *Logger,
@@ -326,4 +360,23 @@ test "logger injects trace context automatically" {
     try std.testing.expectEqualStrings("trc_01", memory_sink.latest().?.trace_id.?);
     try std.testing.expectEqualStrings("spn_01", memory_sink.latest().?.span_id.?);
     try std.testing.expectEqualStrings("req_01", memory_sink.latest().?.request_id.?);
+}
+
+test "logger hoists canonical error and duration fields" {
+    const memory_sink_model = @import("memory_sink.zig");
+
+    var memory_sink = memory_sink_model.MemorySink.init(std.testing.allocator, 4);
+    defer memory_sink.deinit();
+
+    var logger = Logger.init(memory_sink.asLogSink(), .info);
+    defer logger.deinit();
+
+    logger.child("core").child("invoke").@"error"("invoke failed", &.{
+        LogField.string("errorCode", "AUTHORITY_DENIED"),
+        LogField.uint("durationMs", 42),
+    });
+
+    try std.testing.expectEqualStrings("AUTHORITY_DENIED", memory_sink.latest().?.error_code.?);
+    try std.testing.expectEqual(@as(u64, 42), memory_sink.latest().?.duration_ms.?);
+    try std.testing.expectEqual(@as(usize, 2), memory_sink.latest().?.fields.len);
 }

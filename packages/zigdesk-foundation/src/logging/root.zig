@@ -44,5 +44,6 @@ test "logging module exports are available" {
     try std.testing.expectEqualStrings("logging", MODULE_NAME);
     try std.testing.expectEqualStrings("info", LogLevel.info.asText());
     try std.testing.expect(ConsoleStyle.pretty == .pretty);
+    try std.testing.expect(ConsoleStyle.compatibility == .compatibility);
     try std.testing.expect(RedactMode.safe == .safe);
 }

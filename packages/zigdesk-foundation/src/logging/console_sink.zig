@@ -12,6 +12,7 @@ pub const LogSink = sink_model.LogSink;
 pub const ConsoleStyle = enum {
     pretty,
     compact,
+    compatibility,
     json,
 };
 
@@ -89,9 +90,12 @@ pub const ConsoleSink = struct {
                 try record.writeJson(writer);
             },
             .compact => {
-                try writer.print("[{s}] {s}: {s}", .{ record.level.asText(), record.subsystem, record.message });
-                try appendContext(writer, record);
-                try appendFieldPairs(writer, record.fields);
+                try renderCompactRecord(writer, record);
+            },
+            .compatibility => {
+                if (!try renderCompatibilityRecord(writer, record)) {
+                    try renderCompactRecord(writer, record);
+                }
             },
             .pretty => {
                 try writer.print("{d} | {s: >5} | {s} | {s}", .{
@@ -160,6 +164,108 @@ fn appendContext(writer: anytype, record: *const LogRecord) !void {
     }
 }
 
+fn renderCompactRecord(writer: anytype, record: *const LogRecord) !void {
+    try writer.print("[{s}] {s}: {s}", .{ record.level.asText(), record.subsystem, record.message });
+    try appendContext(writer, record);
+    try appendFieldPairs(writer, record.fields);
+}
+
+fn renderCompatibilityRecord(writer: anytype, record: *const LogRecord) !bool {
+    const trace_id = record.trace_id orelse return false;
+    const duration_ms = record.duration_ms orelse return false;
+
+    if (trace_id.len == 0) {
+        return false;
+    }
+
+    try writer.print("TraceId:{s}|ME:{s}|RT:{d}|BT:{s}|ET:{s}", .{
+        trace_id,
+        record.subsystem,
+        duration_ms,
+        compatibilityThresholdCode(record.fields),
+        compatibilityErrorType(record),
+    });
+    return true;
+}
+
+fn compatibilityThresholdCode(fields: []const LogField) []const u8 {
+    if (findFieldValue(fields, "thresholdExceeded")) |value| {
+        return switch (value) {
+            .bool => |flag| if (flag) "Y" else "N",
+            else => "N",
+        };
+    }
+
+    if (findFieldValue(fields, "threshold_exceeded")) |value| {
+        return switch (value) {
+            .bool => |flag| if (flag) "Y" else "N",
+            else => "N",
+        };
+    }
+
+    return "N";
+}
+
+fn compatibilityErrorType(record: *const LogRecord) []const u8 {
+    const error_code = record.error_code orelse
+        findStringField(record.fields, "errorCode") orelse
+        findStringField(record.fields, "error_code");
+
+    if (error_code) |code| {
+        return compatibilityErrorCodeType(code);
+    }
+
+    return switch (record.level) {
+        .trace, .debug, .info, .silent => "N",
+        .warn => "B",
+        .@"error", .fatal => "S",
+    };
+}
+
+fn compatibilityErrorCodeType(error_code: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, error_code, "AUTHORITY_")) {
+        return "A";
+    }
+
+    if (std.mem.startsWith(u8, error_code, "VALIDATION_") or
+        std.mem.indexOf(u8, error_code, "INVALID") != null or
+        std.mem.indexOf(u8, error_code, "UNKNOWN_FIELD") != null or
+        std.mem.indexOf(u8, error_code, "TYPE_MISMATCH") != null or
+        std.mem.indexOf(u8, error_code, "OUT_OF_RANGE") != null)
+    {
+        return "V";
+    }
+
+    if (std.mem.endsWith(u8, error_code, "_NOT_FOUND") or
+        std.mem.endsWith(u8, error_code, "_ALREADY_EXISTS") or
+        std.mem.endsWith(u8, error_code, "_NOT_ALLOWED") or
+        std.mem.endsWith(u8, error_code, "_MISSING") or
+        std.mem.endsWith(u8, error_code, "_CANCELLED"))
+    {
+        return "B";
+    }
+
+    return "S";
+}
+
+fn findFieldValue(fields: []const LogField, key: []const u8) ?LogFieldValue {
+    for (fields) |field| {
+        if (std.mem.eql(u8, field.key, key)) {
+            return field.value;
+        }
+    }
+
+    return null;
+}
+
+fn findStringField(fields: []const LogField, key: []const u8) ?[]const u8 {
+    const value = findFieldValue(fields, key) orelse return null;
+    return switch (value) {
+        .string => |text| text,
+        else => null,
+    };
+}
+
 fn appendFieldPairs(writer: anytype, fields: []const LogField) !void {
     for (fields) |field| {
         try writer.print(" {s}=", .{field.key});
@@ -176,6 +282,32 @@ fn appendFieldValue(writer: anytype, value: LogFieldValue) !void {
         .bool => |flag| try writer.writeAll(if (flag) "true" else "false"),
         .null => try writer.writeAll("null"),
     }
+}
+
+fn expectRenderedStdout(style: ConsoleStyle, record: LogRecord, expected: []const u8) !void {
+    const Capture = struct {
+        allocator: std.mem.Allocator,
+        stdout: std.ArrayListUnmanaged(u8) = .empty,
+
+        fn deinit(self: *@This()) void {
+            self.stdout.deinit(self.allocator);
+        }
+
+        fn emit(ptr: *anyopaque, _: bool, bytes: []const u8) !void {
+            const self: *@This() = @ptrCast(@alignCast(ptr));
+            try self.stdout.appendSlice(self.allocator, bytes);
+        }
+    };
+
+    var capture = Capture{ .allocator = std.testing.allocator };
+    defer capture.deinit();
+
+    var sink = ConsoleSink.init(.trace, style);
+    sink.stderr_for_warn_and_error = false;
+    sink.setEmitter(&capture, Capture.emit);
+    sink.write(&record);
+
+    try std.testing.expectEqualStrings(expected, capture.stdout.items);
 }
 
 test "console sink renders json and routes errors to stderr" {
@@ -255,4 +387,59 @@ test "console sink pretty and compact output differ" {
 
     try std.testing.expect(std.mem.indexOf(u8, pretty_capture.stdout.items, "| config | field updated") != null);
     try std.testing.expect(std.mem.indexOf(u8, compact_capture.stdout.items, "[info] config: field updated") != null);
+}
+
+test "console sink compatibility renders operation success" {
+    const record = LogRecord{
+        .ts_unix_ms = 23,
+        .level = .info,
+        .subsystem = "core/invoke",
+        .message = "invoke completed",
+        .trace_id = "trc_01",
+        .duration_ms = 42,
+    };
+
+    try expectRenderedStdout(
+        .compatibility,
+        record,
+        "TraceId:trc_01|ME:core/invoke|RT:42|BT:N|ET:N\n",
+    );
+}
+
+test "console sink compatibility renders operation failure" {
+    const record = LogRecord{
+        .ts_unix_ms = 24,
+        .level = .@"error",
+        .subsystem = "core/invoke",
+        .message = "invoke failed",
+        .trace_id = "trc_02",
+        .duration_ms = 9,
+        .fields = &.{
+            LogField.string("errorCode", "AUTHORITY_DENIED"),
+            LogField.boolean("threshold_exceeded", true),
+        },
+    };
+
+    try expectRenderedStdout(
+        .compatibility,
+        record,
+        "TraceId:trc_02|ME:core/invoke|RT:9|BT:Y|ET:A\n",
+    );
+}
+
+test "console sink compatibility falls back to compact output without operation semantics" {
+    const record = LogRecord{
+        .ts_unix_ms = 25,
+        .level = .info,
+        .subsystem = "config",
+        .message = "field updated",
+        .trace_id = "trc_03",
+        .fields = &.{LogField.string("path", "gateway.port")},
+    };
+
+    try expectRenderedStdout(
+        .compatibility,
+        record,
+        "[info] config: field updated trace=trc_03 path=\"gateway.port\"\n",
+    );
 }
