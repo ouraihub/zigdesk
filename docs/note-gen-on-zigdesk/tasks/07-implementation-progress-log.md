@@ -4,9 +4,9 @@
 
 ## 当前状态
 
-- 当前已推进到：**C5 准备实现阶段**
-- 当前正在做：**`notes.rename` / `notes.delete` 的探索与方案收敛**
-- 当前尚未开始前端阶段 D
+- 当前已推进到：**D6 + Search UI 完成，notegen 启动日志已接入 foundation logger，P2 首批未保存草稿保护已补上**
+- 当前正在做：**无进行中的 notegen 原型任务；当前状态可直接继续产品化增强**
+- 当前尚未开始：**更细交互 polish / updater metadata 等更完整 bundler 产品化**
 
 ---
 
@@ -88,26 +88,196 @@
 - 当前语义：
   - 覆盖正文
   - 保留当前 frontmatter 约定
-  - 返回 `updatedAt`
+  - 返回前端安全的毫秒级 `updatedAt`
 - 已通过 task-card 语义验收
+
+### C5
+
+- 已实现：
+  - `notes.rename`
+  - `notes.delete`
+- 已补：
+  - `notes.default.json` 权限开放
+  - `host.zig` invoke-flow 测试
+- 已验证：
+  - 重命名后列表反映新路径
+  - 删除后列表不再返回该笔记
+
+### E1
+
+- 已实现：`search.query`
+- 当前语义：
+  - 基于当前 workspace 扫描 Markdown 文件
+  - 支持按路径 / 标题 / 简单内容匹配
+  - 返回搜索命中列表（含 path/title/excerpt）
+
+### E2
+
+- 已实现：`search.rebuild`
+- 当前语义：
+  - 对当前 workspace 做一次全量 Markdown 扫描计数
+  - 当前为无持久索引的 `workspace-scan` 语义
+  - 返回 `{ rebuilt: true, count, strategy }`
+- 已补：
+  - `search.default.json` 权限
+  - `main-desktop` capability 权限映射
+  - `host.zig` search invoke-flow 测试
+
+### E3
+
+- 已补基础事件同步：
+  - `workspace.changed`
+  - `settings.changed`
+  - `notes.index.updated`
+- 当前语义：
+  - `workspace.selectRoot` 成功后发 `workspace.changed`
+  - `settings.set` 成功后发 `settings.changed`
+  - `notes.create/save/rename/delete` 成功后发 `notes.index.updated`
+- 已补：
+  - `workspace.listRecent`
+  - 对应宿主 invoke / event 测试
+
+### D2
+
+- 已实现：工作区路径输入、连接、当前工作区展示、recent 回显
+- 前端当前使用：
+  - `workspace.getCurrent`
+  - `workspace.selectRoot`
+  - `workspace.listRecent`
+  - `settings.get`
+  - `settings.set`
+
+### D3
+
+- 已实现：笔记列表加载、刷新、点击打开
+- 前端当前使用：
+  - `notes.list`
+  - `notes.read`
+
+### D4
+
+- 已实现：编辑区正文修改、脏状态提示、保存反馈
+- 前端当前使用：
+  - `notes.save`
+- 保存后会：
+  - 刷新笔记列表
+  - 保持当前选中项
+  - 显示更新时间反馈
+
+### D5
+
+- 已实现：
+  - 新建笔记
+  - 重命名笔记
+  - 删除笔记
+- 当前前端直接调用：
+  - `notes.create`
+  - `notes.rename`
+  - `notes.delete`
+- CRUD 完成后会同步刷新列表与当前编辑态
+
+### D6
+
+- 已实现：设置页与主题保存/回显
+- 当前前端直接调用：
+  - `settings.get`
+  - `settings.set`
+- 当前已支持：
+  - `light`
+  - `dark`
+  - `system`
+  - recent workspaces 清理与回显
+
+### Search UI
+
+- 已实现：
+  - 搜索输入
+  - `search.query`
+  - `search.rebuild`
+  - 搜索结果点击打开笔记
+- 当前搜索语义与后端保持一致：
+  - path / title / 简单正文匹配
+
+### 前端构建链
+
+- `apps/notegen-desktop/package.json` 已补 `vite` 开发依赖
+- `apps/notegen-desktop` 当前通过 `vite-plugin-singlefile` 产出单文件 bundled 页面
+- 原因：避免 `file:///` bundled 运行下的外链 module 脚本白屏问题
+- `pnpm build` 已可直接产出可运行的 `dist/`
+- 当前 bundled 产物已更新为 Vite 单文件构建结果
+
+### 启动日志
+
+- 当前 notegen 宿主启动链已接入 foundation logger
+- 控制台可看到：`notegen/startup` 结构化启动日志
+- 文件会落到：
+  - `apps/notegen-desktop/target/logs/startup.jsonl`
+- 这同时证明：
+  - `packages/zigdesk-foundation/logging` 已不再只是未接线能力
+  - notegen 启动主链已有真实使用点
+
+### F2 dev host helper
+
+- `zigdesk dev` 已不再只停在 `session.json` 与前端 helper：
+  - 对于已知 repo 内运行入口的项目，会额外生成：
+    - `target/zigdesk/dev/start-host.cmd`
+    - `target/zigdesk/dev/start-host.sh`
+- 当前已接上的 repo-integrated host run：
+  - `apps/notegen-desktop` -> `zig build run-notegen-desktop-prototype`
+- 当前边界：
+  - frontend dev server 仍需开发者自己启动
+  - 但 host-run 已不再是 README 里纯手工猜命令的状态
+
+### F3 bundler host artifact
+
+- `zigdesk bundle` 已不再对 notegen 一律写 `app-host-placeholder.txt`
+- 当前已接上的 repo-integrated host artifact：
+  - `apps/notegen-desktop` -> `zig-out/bin/notegen-desktop-prototype.exe`
+- 当前语义：
+  - 若已知项目的宿主产物存在，则复制真实二进制进 `bundle/bin/`
+  - 若产物不存在，仍回退 placeholder
+- 当前仍未完成：
+  - updater metadata 仍是 placeholder
+  - host artifact 复制尚未抽象成通用项目能力
+
+### P2 unsaved-draft protection
+
+- 前端已不再只显示“有未保存修改”文案，而是会在真正可能丢稿的路径上拦截
+- 当前已补保护的入口：
+  - reload state
+  - workspace 切换
+  - notes refresh
+  - 从列表打开其他笔记
+  - 从 search 结果打开笔记
+  - 创建并切换到新笔记
+  - 重命名后重新打开当前笔记
+  - 浏览器 / WebView reload 或关闭前的 `beforeunload`
+- 当前语义：
+  - 若当前笔记有未保存修改，继续上述操作前会先弹原生确认
+  - 若用户取消，则保留当前草稿
+  - 删除笔记确认也会在有脏草稿时明确提示未保存内容会一起丢失
 
 ---
 
-## 当前进行中：C5
+## 当前建议下一步：P2 继续打磨文件树/刷新体验 / F3 updater 与更通用 bundler 产品化
 
-### 任务目标
+### 推荐目标
 
-实现：
+优先继续：
 
-- `notes.rename`
-- `notes.delete`
+- 更稳的文件树 / 刷新策略
+- bundler 中 updater placeholder 的进一步产品化替换
+- host artifact 复制从已知 repo 项目推广为更通用约定
 
-满足任务卡要求：
+原因：
 
-- 重命名与删除行为正确
-- 列表与当前编辑态同步更新
+- 后端命令面已具备 `workspace + notes + settings + search`
+- D2-D4 已形成最小可用闭环，继续做应优先补“用户还能实际点击什么”
+- `zigdesk dev` 已能为 notegen 原型生成 host helper，host-run 缺口已从“纯 pending”推进到“可直接执行的 repo helper”
+- bundler 已能为 notegen bundle 带上真实宿主二进制，剩下的是 updater 与通用化能力
+- 当前最容易误伤用户内容的“未保存草稿直接丢失”路径已经补上，下一步更适合继续做列表/刷新层面的交互细化
 
-> 当前阶段先做**后端文件生命周期行为**，不提前扩完整前端同步系统。
+> 当前环境下，下一步更适合继续补产品交互面，而不是再回头横向扩一层新的后端能力。
 
 ### 当前已知输入
 
@@ -116,22 +286,17 @@
   - `notes.read`
   - `notes.create`
   - `notes.save`
+  - `notes.rename`
+  - `notes.delete`
+- `search/root.zig` 已有：
+  - `search.query`
+  - `search.rebuild`
 - `workspace guard` 已可复用
-- `packages/zigdesk-plugins/src/common.zig` 已有：
-  - `deletePath`
-  - `fileExists`
-- 当前 `notes.default.json` 已开放到：
-  - `notes.list`
-  - `notes.read`
-  - `notes.create`
-  - `notes.save`
-
-### C5 当前待落内容
-
-- `notes.rename` handler
-- `notes.delete` handler
-- host invoke-flow 测试
-- `notes.default.json` 权限补齐
+- 当前能力/权限已补齐到：
+  - `workspace.default`
+  - `settings.default`
+  - `notes.default`
+  - `search.default`
 
 ---
 
@@ -143,12 +308,13 @@
 - 产品原型目录自带 manifest / capability / permission
 - 当前原型优先保证“最小闭环可运行”
 - 笔记文件只处理 Markdown
+- 当前 search 采用“按需扫描 + 显式 rebuild 返回计数”，不提前引入持久索引
 
 ### 已知非阻塞注意点
 
 - `notes.create` 目前允许 workspace 内绝对路径，边界安全成立，但命令面稍宽
 - `notes.save` 当前返回是：
-  - `{"updatedAt": ...}`
+  - `{"updatedAt": <milliseconds>}`
   而不是设计示例里的：
   - `{ saved: true, updatedAt }`
 - `notes.save` 当前是“按现有约定保留 frontmatter”，不是逐字节原样保留
@@ -160,12 +326,13 @@
 如果会话中断，下一步应从这里继续：
 
 1. 读取本文件
-2. 继续 `C5`：实现 `notes.rename` / `notes.delete`
+2. 从现有 `apps/notegen-desktop/src/main.ts` 继续做 P2 交互增强，或从 `packages/zigdesk-cli/src/dev.zig` 继续做 host-run 自动化
 3. 跑：
+   - `pnpm build`
    - `zig build test-notegen-desktop-prototype`
-   - `zig build run-notegen-desktop-prototype`
+   - 如需检查启动日志，再跑 `zig build run-notegen-desktop-prototype`
 4. 做 Oracle 复核
-5. 若通过，再进入阶段 D
+5. 若通过，再考虑更细的 UI 扩展或原型打磨
 
 ---
 
@@ -180,4 +347,13 @@
 - C2：通过
 - C3：通过
 - C4：通过
-- C5：**进行中**
+- C5：通过
+- E1：通过
+- E2：通过
+- E3：通过
+- D2：通过
+- D3：通过
+- D4：通过
+- D5：通过
+- D6：通过
+- Search UI：通过
