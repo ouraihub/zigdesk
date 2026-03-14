@@ -4,43 +4,739 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NoteGen Desktop</title>
-    <style>
-      body {
-        margin: 0;
-        font-family: Inter, Arial, sans-serif;
-        background: #0b1020;
-        color: #e5e7eb;
+    <script type="module">var e=new Map,t=new Map,n=new Map,r;function i(){let e=window.__ZIGDESK_INTERNAL__;if(!e)throw f({code:`IPC_INVALID_MESSAGE`,message:`zigdesk internal bridge is not available`});return e}function a(e){window.__ZIGDESK_INTERNAL__=e}function o(){window.__ZIGDESK_HOST_DISPATCH__=ne,u(`bootstrap.host_dispatch_installed`)}function ee(e={}){r=e.diagnostics,o(),!window.__ZIGDESK_INTERNAL__&&e.fallbackBridge&&(a(e.fallbackBridge),u(`bootstrap.fallback_bridge_installed`));let t=i();return u(`bootstrap.ready`,{hasInvoke:typeof t.invoke==`function`,hasEmit:typeof t.emit==`function`,hasPostMessage:typeof t.postMessage==`function`}),t}async function s(e,t){let n=i(),r=oe(),a=se(),o={id:r,trace_id:a,kind:`invoke`,command:e,payload_json:t===void 0?void 0:JSON.stringify(t)};u(`invoke.request_created`,{command:e,id:r,traceId:a});try{if(typeof n.invoke==`function`)return u(`invoke.bridge_invoke`,{command:e}),await n.invoke({id:o.id,trace_id:o.trace_id,command:o.command,payload_json:o.payload_json});if(typeof n.postMessage==`function`)return await re(n,o);throw f({code:`IPC_INVALID_MESSAGE`,message:`zigdesk internal bridge does not support invoke`})}catch(e){throw p(e)}}function te(e){u(`host.response_received`,{id:e.id,traceId:e.trace_id,ok:e.ok});let t=n.get(e.id);if(t){if(n.delete(e.id),e.ok){t.resolve(e.data??d(e.data_json));return}t.reject(p(e.error??{code:`IPC_INVALID_MESSAGE`,message:`missing error payload in invoke response`}))}}function c(t){u(`host.event_received`,{name:t.name,traceId:t.trace_id,scope:t.scope??`global`});let n=e.get(t.name);if(!n)return;let r={name:t.name,traceId:t.trace_id,scope:t.scope??`global`,targetWindowLabel:t.target_window_label,payload:d(t.payload_json)};for(let e of n)e(r)}function l(e){u(`host.channel_received`,{channelId:e.channel_id,traceId:e.trace_id,frameKind:e.frame_kind});let n=t.get(e.channel_id);if(n){if(e.frame_kind===`data`){let t=d(e.payload_json);for(let e of n.onDataHandlers)e(t);return}if(e.frame_kind===`error`){let r=e.error??{code:`IPC_CHANNEL_CLOSED`,message:`channel closed unexpectedly`};for(let e of n.onErrorHandlers)e(r);t.delete(e.channel_id);return}for(let e of n.onEndHandlers)e();t.delete(e.channel_id)}}function ne(e){let t=ie(e);if(t)switch(t.kind){case`response`:te(t);return;case`event`:c(t);return;case`channel`:l(t);return}}async function re(e,t){return await new Promise((r,i)=>{n.set(t.id,{resolve:e=>r(e),reject:i}),u(`invoke.message_posted`,{command:t.command,id:t.id}),Promise.resolve(e.postMessage(JSON.stringify(t))).catch(e=>{n.delete(t.id),i(p(e))})})}function u(e,t){r?.({kind:e,detail:t})}function d(e){if(e)try{return JSON.parse(e)}catch{return e}}function ie(e){if(typeof e==`string`)try{return JSON.parse(e)}catch{return}if(typeof e==`object`&&e&&`kind`in e)return e}function f(e){let t=Error(e.message);return t.code=e.code,t.details_json=e.details_json,t.details=e.details??ae(d(e.details_json)),t.retryable=e.retryable,t}function p(e){return typeof e==`object`&&e&&`code`in e&&`message`in e?f(e):e instanceof Error?f({code:`IPC_INVALID_MESSAGE`,message:e.message}):f({code:`IPC_INVALID_MESSAGE`,message:String(e)})}function ae(e){if(!(!e||typeof e!=`object`||Array.isArray(e)))return e}function oe(){return`req_${Math.random().toString(36).slice(2,10)}`}function se(){return`trc_${Math.random().toString(36).slice(2,12)}`}var m=window,h=document.getElementById(`app`);if(!(h instanceof HTMLElement))throw Error(`missing #app root`);var g=[],ce=new Intl.DateTimeFormat(`zh-CN`,{month:`2-digit`,day:`2-digit`,hour:`2-digit`,minute:`2-digit`}),_={activeView:`workspace`,theme:null,settingsThemeDraft:`system`,currentWorkspace:null,workspaceInput:``,recentWorkspaces:[],notes:[],notesLoading:!1,notesError:null,workspaceLoading:!1,selectedNotePath:null,currentDocument:null,editorDraft:``,editorDirty:!1,noteLoading:!1,noteError:null,savePending:!1,saveMessage:null,createTitle:``,createPath:``,createPending:!1,renamePathInput:``,renamePending:!1,deletePending:!1,noteActionMessage:null,noteActionIsError:!1,searchQuery:``,searchResults:[],searchLoading:!1,searchRebuilding:!1,searchStatus:`输入关键词后即可在当前工作区搜索。`,searchError:null,settingsSaving:!1,settingsStatus:null,settingsIsError:!1};De(),h.innerHTML=Ee();var v={runtimeState:Z(`runtime-state`),output:Z(`output`),metadataButton:Q(`meta-btn`),authorityButton:Q(`authority-btn`),statusPill:Z(`shell-status`),reloadStateButton:Q(`reload-state-btn`),workspaceNavButton:Q(`nav-workspace`),searchNavButton:Q(`nav-search`),settingsNavButton:Q(`nav-settings`),settingsSummary:Z(`settings-summary`),workspaceView:Z(`workspace-view`),searchView:Z(`search-view`),settingsView:Z(`settings-view`),workspaceInput:$(`workspace-input`),workspaceConnectButton:Q(`workspace-connect-btn`),workspaceCurrent:Z(`workspace-current`),notesRefreshButton:Q(`notes-refresh-btn`),recentWorkspaces:Z(`recent-workspaces`),createTitleInput:$(`create-title-input`),createPathInput:$(`create-path-input`),createButton:Q(`create-note-btn`),renamePathInput:$(`rename-path-input`),renameButton:Q(`rename-note-btn`),deleteButton:Q(`delete-note-btn`),noteActionsStatus:Z(`note-actions-status`),notesList:Z(`notes-list`),editorEmpty:Z(`editor-empty`),editorTitle:Z(`editor-title`),editorPath:Z(`editor-note-path`),editorMeta:Z(`editor-note-meta`),editorTextarea:we(`editor-textarea`),saveButton:Q(`save-btn`),saveStatus:Z(`editor-save-status`),searchInput:$(`search-input`),searchButton:Q(`search-btn`),searchRebuildButton:Q(`search-rebuild-btn`),searchStatus:Z(`search-status`),searchResults:Z(`search-results`),themeSelect:Te(`theme-select`),saveSettingsButton:Q(`save-settings-btn`),clearRecentsButton:Q(`clear-recents-btn`),settingsStatus:Z(`settings-status`),settingsRecentList:Z(`settings-recent-list`)};ee({diagnostics(e){g.push(e.kind),G(`diag => ${e.kind}`)}}),le(),ye(),M(),be(),y();function le(){v.metadataButton.addEventListener(`click`,()=>{x()}),v.authorityButton.addEventListener(`click`,()=>{ue()}),v.reloadStateButton.addEventListener(`click`,()=>{U(`重新加载状态`)&&y()}),v.workspaceNavButton.addEventListener(`click`,()=>{b(`workspace`)}),v.searchNavButton.addEventListener(`click`,()=>{b(`search`)}),v.settingsNavButton.addEventListener(`click`,()=>{b(`settings`)}),v.workspaceInput.addEventListener(`input`,()=>{_.workspaceInput=v.workspaceInput.value,P()}),v.workspaceInput.addEventListener(`keydown`,e=>{e.key===`Enter`&&(e.preventDefault(),S())}),v.workspaceConnectButton.addEventListener(`click`,()=>{S()}),v.notesRefreshButton.addEventListener(`click`,()=>{U(`刷新笔记列表`)&&w({preserveSelection:!0,openSelected:_.currentDocument==null,updateStatus:!0,allowDiscardDirty:!0})}),v.recentWorkspaces.addEventListener(`click`,e=>{let t=e.target;if(!(t instanceof Element))return;let n=t.closest(`[data-workspace-path]`);if(!(n instanceof HTMLButtonElement))return;let r=n.dataset.workspacePath;r&&(_.workspaceInput=r,P(),C(r))}),v.createTitleInput.addEventListener(`input`,()=>{_.createTitle=v.createTitleInput.value,L()}),v.createPathInput.addEventListener(`input`,()=>{_.createPath=v.createPathInput.value,L()}),v.createButton.addEventListener(`click`,()=>{fe()}),v.renamePathInput.addEventListener(`input`,()=>{_.renamePathInput=v.renamePathInput.value,L()}),v.renameButton.addEventListener(`click`,()=>{pe()}),v.deleteButton.addEventListener(`click`,()=>{me()}),v.notesList.addEventListener(`click`,e=>{let t=e.target;if(!(t instanceof Element))return;let n=t.closest(`[data-note-path]`);if(!(n instanceof HTMLButtonElement))return;let r=n.dataset.notePath;r&&T(r)}),v.editorTextarea.addEventListener(`input`,()=>{_.editorDraft=v.editorTextarea.value,_.editorDirty=_.currentDocument!==null&&_.editorDraft!==_.currentDocument.body,_.editorDirty?_.saveMessage=`有未保存修改`:_.currentDocument?_.saveMessage=`已同步到编辑器 · ${Y(_.currentDocument.updatedAt)}`:_.saveMessage=null,z()}),v.saveButton.addEventListener(`click`,()=>{E()}),v.searchInput.addEventListener(`input`,()=>{_.searchQuery=v.searchInput.value,B()}),v.searchInput.addEventListener(`keydown`,e=>{e.key===`Enter`&&(e.preventDefault(),D())}),v.searchButton.addEventListener(`click`,()=>{D()}),v.searchRebuildButton.addEventListener(`click`,()=>{he()}),v.searchResults.addEventListener(`click`,e=>{let t=e.target;if(!(t instanceof Element))return;let n=t.closest(`[data-search-path]`);if(!(n instanceof HTMLButtonElement))return;let r=n.dataset.searchPath;r&&U(`打开搜索结果`)&&(b(`workspace`),T(r,{allowDiscardDirty:!0}))}),v.themeSelect.addEventListener(`change`,()=>{let e=Ce(v.themeSelect.value);_.settingsThemeDraft=e,A(e),_.settingsStatus=`主题预览已切换，点击保存后会持久化。`,_.settingsIsError=!1,V(),F()}),v.saveSettingsButton.addEventListener(`click`,()=>{O()}),v.clearRecentsButton.addEventListener(`click`,()=>{ge()})}async function y(){_.workspaceLoading=!0,_.notesError=null,_.noteError=null,_.noteActionMessage=null,_.searchError=null,_.settingsStatus=null,W(`正在加载工作区与设置…`),M();try{let[e,t,n]=await Promise.all([s(`workspace.getCurrent`),s(`workspace.listRecent`),s(`settings.get`)]);k({theme:n.theme,recentWorkspaces:t.recentWorkspaces.length>0?t.recentWorkspaces:n.recentWorkspaces}),_.currentWorkspace=e.rootPath,_.workspaceInput=e.rootPath??``,M(),_.currentWorkspace?(await w({preserveSelection:!1,openSelected:!0,updateStatus:!1,allowDiscardDirty:!0}),W(`工作区已连接`)):(j(`选择一个工作区后即可加载笔记列表。`),W(`请输入工作区路径后开始`))}catch(e){W(`初始化失败`,!0),G(`bootstrap-error => ${JSON.stringify(q(e),null,2)}`)}finally{_.workspaceLoading=!1,M()}}function b(e){_.activeView=e,N()}async function x(){W(`Invoking app.getMetadata …`);try{let e=await s(`app.getMetadata`);W(`Host reachable`),G(`metadata => ${JSON.stringify(e,null,2)}`)}catch(e){W(`Host returned error`,!0),G(`error => ${JSON.stringify(q(e),null,2)}`)}}async function ue(){W(`Invoking window.show (expected deny) …`);try{await s(`window.show`),W(`window.show unexpectedly succeeded`,!0),G(`authority-check => unexpected success`)}catch(e){W(`Authority deny observed`),xe(e)}}async function S(){await C(_.workspaceInput)}async function C(e){let t=e.trim();if(t.length===0){W(`请输入工作区路径`,!0);return}if(U(`切换工作区`)){_.workspaceLoading=!0,_.workspaceInput=t,W(`正在连接工作区…`),P();try{let e=(await s(`workspace.selectRoot`,{rootPath:t})).rootPath??t;_.currentWorkspace=e,_.workspaceInput=e,_.searchResults=[],_.searchStatus=`工作区已切换，可重新执行搜索。`,_.searchError=null,_.saveMessage=null,await de(e),await w({preserveSelection:!1,openSelected:!0,updateStatus:!1,allowDiscardDirty:!0}),W(`工作区已连接`),G(`workspace.selectRoot => ${e}`)}catch(e){W(`工作区连接失败`,!0),G(`workspace-error => ${JSON.stringify(q(e),null,2)}`)}finally{_.workspaceLoading=!1,M()}}}async function de(e){let t=[e,..._.recentWorkspaces.filter(t=>t!==e)].slice(0,10);k(await s(`settings.set`,{theme:_.theme,recentWorkspaces:t}))}async function w(e={}){if(!_.currentWorkspace){j(`选择一个工作区后即可加载笔记列表。`),M();return}_.notesLoading=!0,_.notesError=null,e.updateStatus!==!1&&W(`正在加载笔记列表…`),R();try{let t=await s(`notes.list`);_.notes=t,_.notesError=null;let n=_e(t,e.preserveSelection===!0);if(_.selectedNotePath=n,t.length===0){ve(),e.updateStatus!==!1&&W(`当前工作区没有 Markdown 笔记`);return}if(!n){j(`从左侧列表中选择一篇笔记。`),e.updateStatus!==!1&&W(`笔记列表已加载`);return}if(e.openSelected===!1){e.updateStatus!==!1&&W(`笔记列表已刷新`),R(),L();return}await T(n,{updateStatus:e.updateStatus!==!1,allowDiscardDirty:e.allowDiscardDirty===!0})}catch(t){_.notes=[],_.notesError=K(t),j(`无法加载笔记列表。`),e.updateStatus!==!1&&W(`笔记列表加载失败`,!0),G(`notes.list.error => ${JSON.stringify(q(t),null,2)}`)}finally{_.notesLoading=!1,R(),z(),L()}}async function T(e,t={}){if(!(t.allowDiscardDirty!==!0&&!U(`打开其他笔记`))){_.selectedNotePath=e,_.noteLoading=!0,_.noteError=null,_.saveMessage=null,R(),z();try{let n=await s(`notes.read`,{path:e});_.currentDocument=n,_.editorDraft=n.body,_.editorDirty=!1,_.noteError=null,_.renamePathInput=n.path,_.saveMessage=`已加载 · ${Y(n.updatedAt)}`,t.updateStatus!==!1&&W(`已打开 ${n.title}`),G(`notes.read => ${n.path}`)}catch(e){_.currentDocument=null,_.editorDraft=``,_.editorDirty=!1,_.renamePathInput=``,_.noteError=K(e),_.saveMessage=null,t.updateStatus!==!1&&W(`笔记打开失败`,!0),G(`notes.read.error => ${JSON.stringify(q(e),null,2)}`)}finally{_.noteLoading=!1,z(),R(),L()}}}async function E(){let e=_.currentDocument;if(e){if(!_.editorDirty&&!_.savePending){_.saveMessage=`没有需要保存的修改`,z();return}_.savePending=!0,_.noteError=null,_.saveMessage=`正在保存…`,W(`正在保存笔记…`),z();try{let t=await s(`notes.save`,{path:e.path,body:_.editorDraft});_.currentDocument={...e,body:_.editorDraft,updatedAt:t.updatedAt},_.editorDirty=!1,_.saveMessage=`已保存 · ${Y(t.updatedAt)}`,W(`笔记已保存`),G(`notes.save => ${e.path}`),await w({preserveSelection:!0,openSelected:!1,updateStatus:!1})}catch(e){_.noteError=K(e),_.saveMessage=`保存失败`,W(`笔记保存失败`,!0),G(`notes.save.error => ${JSON.stringify(q(e),null,2)}`)}finally{_.savePending=!1,z(),R()}}}async function fe(){if(!_.currentWorkspace){_.noteActionMessage=`请先连接一个工作区。`,_.noteActionIsError=!0,L();return}let e=_.createTitle.trim(),t=_.createPath.trim();if(e.length===0&&t.length===0){_.noteActionMessage=`至少填写标题或目标路径。`,_.noteActionIsError=!0,L();return}if(U(`创建并打开新笔记`)){_.createPending=!0,_.noteActionMessage=`正在创建笔记…`,_.noteActionIsError=!1,L();try{let n={};e.length>0&&(n.title=e),t.length>0&&(n.path=t);let r=await s(`notes.create`,n);_.createTitle=``,_.createPath=``,_.selectedNotePath=r.path,_.noteActionMessage=`已创建 ${r.title}`,_.noteActionIsError=!1,W(`已创建 ${r.title}`),G(`notes.create => ${r.path}`),await w({preserveSelection:!1,openSelected:!1,updateStatus:!1,allowDiscardDirty:!0}),await T(r.path,{updateStatus:!1,allowDiscardDirty:!0})}catch(e){_.noteActionMessage=K(e),_.noteActionIsError=!0,W(`创建笔记失败`,!0),G(`notes.create.error => ${JSON.stringify(q(e),null,2)}`)}finally{_.createPending=!1,L()}}}async function pe(){let e=_.currentDocument;if(!e)return;let t=_.renamePathInput.trim();if(t.length===0){_.noteActionMessage=`请输入新的笔记路径。`,_.noteActionIsError=!0,L();return}if(t===e.path){_.noteActionMessage=`新路径与当前路径相同。`,_.noteActionIsError=!0,L();return}if(U(`重命名并重新打开当前笔记`)){_.renamePending=!0,_.noteActionMessage=`正在重命名笔记…`,_.noteActionIsError=!1,L();try{let n=await s(`notes.rename`,{path:e.path,nextPath:t});_.selectedNotePath=n.path,_.noteActionMessage=`已重命名为 ${n.path}`,_.noteActionIsError=!1,W(`笔记已重命名`),G(`notes.rename => ${n.previousPath} -> ${n.path}`),await w({preserveSelection:!1,openSelected:!1,updateStatus:!1,allowDiscardDirty:!0}),await T(n.path,{updateStatus:!1,allowDiscardDirty:!0})}catch(e){_.noteActionMessage=K(e),_.noteActionIsError=!0,W(`重命名失败`,!0),G(`notes.rename.error => ${JSON.stringify(q(e),null,2)}`)}finally{_.renamePending=!1,L()}}}async function me(){let e=_.currentDocument;if(e&&window.confirm([`确认删除笔记「${e.title}」吗？`,e.path,_.editorDirty?`当前还有未保存修改，删除后这些内容也会一起丢失。`:``].filter(e=>e.length>0).join(`
+`))){_.deletePending=!0,_.noteActionMessage=`正在删除笔记…`,_.noteActionIsError=!1,L();try{let t=await s(`notes.delete`,{path:e.path});_.selectedNotePath=null,_.currentDocument=null,_.editorDraft=``,_.editorDirty=!1,_.renamePathInput=``,_.noteActionMessage=`已删除 ${t.path}`,_.noteActionIsError=!1,W(`笔记已删除`),G(`notes.delete => ${t.path}`),await w({preserveSelection:!1,openSelected:!0,updateStatus:!1,allowDiscardDirty:!0})}catch(e){_.noteActionMessage=K(e),_.noteActionIsError=!0,W(`删除失败`,!0),G(`notes.delete.error => ${JSON.stringify(q(e),null,2)}`)}finally{_.deletePending=!1,L(),z()}}}async function D(){if(!_.currentWorkspace){_.searchError=`请先选择工作区。`,_.searchStatus=null,B();return}let e=_.searchQuery.trim();if(e.length===0){_.searchError=`请输入搜索关键词。`,_.searchStatus=null,B();return}_.searchLoading=!0,_.searchError=null,_.searchStatus=`正在搜索当前工作区…`,B(),b(`search`);try{let t=await s(`search.query`,{query:e});_.searchResults=t,_.searchStatus=t.length>0?`找到 ${t.length} 条结果`:`没有匹配结果`,W(`搜索完成：${t.length} 条结果`),G(`search.query => ${e} (${t.length})`)}catch(e){_.searchResults=[],_.searchError=K(e),_.searchStatus=null,W(`搜索失败`,!0),G(`search.query.error => ${JSON.stringify(q(e),null,2)}`)}finally{_.searchLoading=!1,B()}}async function he(){if(!_.currentWorkspace){_.searchError=`请先选择工作区。`,B();return}_.searchRebuilding=!0,_.searchError=null,_.searchStatus=`正在重建搜索索引…`,B();try{let e=await s(`search.rebuild`);_.searchStatus=`索引已刷新 · ${e.count} 篇笔记 · ${e.strategy}`,W(`搜索索引已刷新`),G(`search.rebuild => ${JSON.stringify(e)}`),_.searchQuery.trim().length>0&&await D()}catch(e){_.searchError=K(e),_.searchStatus=null,W(`搜索索引刷新失败`,!0),G(`search.rebuild.error => ${JSON.stringify(q(e),null,2)}`)}finally{_.searchRebuilding=!1,B()}}async function O(){_.settingsSaving=!0,_.settingsStatus=`正在保存设置…`,_.settingsIsError=!1,V();try{let e=await s(`settings.set`,{theme:_.settingsThemeDraft,recentWorkspaces:_.recentWorkspaces});k(e),_.settingsStatus=`设置已保存`,_.settingsIsError=!1,W(`设置已保存`),G(`settings.set => ${JSON.stringify(e)}`)}catch(e){_.settingsStatus=K(e),_.settingsIsError=!0,W(`设置保存失败`,!0),G(`settings.set.error => ${JSON.stringify(q(e),null,2)}`)}finally{_.settingsSaving=!1,V(),F()}}async function ge(){_.recentWorkspaces=[],I(),V(),await O()}function k(e){_.theme=e.theme,_.settingsThemeDraft=e.theme??`system`,_.recentWorkspaces=e.recentWorkspaces,A(_.settingsThemeDraft),F(),I(),V()}function A(e){let t=e===`system`?window.matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`:e;document.documentElement.dataset.theme=t}function _e(e,t){if(e.length===0)return null;if(t&&_.selectedNotePath){let t=e.find(e=>e.path===_.selectedNotePath);if(t)return t.path}return e[0]?.path??null}function j(e){_.notes=[],_.selectedNotePath=null,_.currentDocument=null,_.editorDraft=``,_.editorDirty=!1,_.renamePathInput=``,_.noteError=e,_.saveMessage=null}function ve(){_.selectedNotePath=null,_.currentDocument=null,_.editorDraft=``,_.editorDirty=!1,_.renamePathInput=``,_.noteError=`当前工作区还没有 Markdown 笔记。`,_.saveMessage=null}function M(){N(),P(),F(),I(),L(),R(),z(),B(),V()}function N(){v.workspaceNavButton.classList.toggle(`nav-item--active`,_.activeView===`workspace`),v.searchNavButton.classList.toggle(`nav-item--active`,_.activeView===`search`),v.settingsNavButton.classList.toggle(`nav-item--active`,_.activeView===`settings`),v.workspaceView.hidden=_.activeView!==`workspace`,v.searchView.hidden=_.activeView!==`search`,v.settingsView.hidden=_.activeView!==`settings`}function P(){if(v.workspaceInput.value=_.workspaceInput,v.workspaceConnectButton.disabled=_.workspaceLoading||_.workspaceInput.trim().length===0,v.notesRefreshButton.disabled=_.workspaceLoading||_.currentWorkspace==null||_.notesLoading,_.currentWorkspace){v.workspaceCurrent.innerHTML=`
+      <div class="workspace-current-label">当前工作区</div>
+      <div class="workspace-current-path">${X(_.currentWorkspace)}</div>
+    `;return}v.workspaceCurrent.innerHTML=`
+    <div class="workspace-current-label">当前工作区</div>
+    <div class="workspace-current-empty">尚未选择工作区。请输入一个本地目录路径。</div>
+  `}function F(){let e=_.theme??`system`;v.settingsSummary.innerHTML=`
+    <div class="settings-summary-value">Theme · ${X(e)}</div>
+    <div class="settings-summary-copy">最近工作区 ${_.recentWorkspaces.length} 个</div>
+  `}function I(){if(_.recentWorkspaces.length===0){v.recentWorkspaces.innerHTML=`<div class="empty-inline">还没有最近工作区记录。</div>`;return}v.recentWorkspaces.innerHTML=_.recentWorkspaces.map(e=>`
+        <button
+          class="recent-chip${e===_.currentWorkspace?` recent-chip--active`:``}"
+          type="button"
+          data-workspace-path="${X(e)}"
+        >
+          ${X(e)}
+        </button>
+      `).join(``)}function L(){v.createTitleInput.value=_.createTitle,v.createPathInput.value=_.createPath,v.renamePathInput.value!==_.renamePathInput&&(v.renamePathInput.value=_.renamePathInput);let e=_.currentWorkspace!=null&&!_.createPending&&(_.createTitle.trim().length>0||_.createPath.trim().length>0),t=_.currentDocument,n=t!=null&&!_.renamePending&&_.renamePathInput.trim().length>0&&_.renamePathInput.trim()!==t.path,r=t!=null&&!_.deletePending;v.createButton.disabled=!e,v.renameButton.disabled=!n,v.deleteButton.disabled=!r,v.renamePathInput.disabled=t==null||_.renamePending||_.deletePending;let i=t?`可直接重命名或删除当前选中笔记。`:`新建笔记后会自动打开；选中笔记后可重命名或删除。`;v.noteActionsStatus.textContent=_.noteActionMessage??i,v.noteActionsStatus.classList.toggle(`inline-status--error`,_.noteActionIsError)}function R(){if(!_.currentWorkspace){v.notesList.innerHTML=`<div class="empty-state">先连接一个工作区，再加载笔记列表。</div>`;return}if(_.notesLoading){v.notesList.innerHTML=`<div class="empty-state">正在扫描工作区中的 Markdown 笔记…</div>`;return}if(_.notesError){v.notesList.innerHTML=`<div class="empty-state empty-state--error">${X(_.notesError)}</div>`;return}if(_.notes.length===0){v.notesList.innerHTML=`<div class="empty-state">这个工作区里还没有 Markdown 笔记。</div>`;return}v.notesList.innerHTML=_.notes.map(e=>{let t=e.path===_.selectedNotePath,n=e.excerpt.trim().length>0?e.excerpt:`暂无摘要`;return`
+        <button
+          class="note-card${t?` note-card--active`:``}"
+          type="button"
+          data-note-path="${X(e.path)}"
+        >
+          <div class="note-card-title">${X(e.title)}</div>
+          <div class="note-card-meta">${X(e.path)} · ${X(Y(e.updatedAt))}</div>
+          <div class="note-card-excerpt">${X(n)}</div>
+        </button>
+      `}).join(``)}function z(){let e=_.currentDocument!==null;if(v.editorEmpty.hidden=e||_.noteLoading,v.editorTextarea.disabled=!e||_.noteLoading||_.savePending,v.saveButton.disabled=!e||_.noteLoading||_.savePending||!_.editorDirty,_.currentDocument==null){v.editorTitle.textContent=`尚未选择笔记`,v.editorPath.textContent=`从左侧列表中打开一篇笔记后即可编辑。`,v.editorMeta.textContent=_.noteLoading?`正在加载笔记内容…`:_.noteError??`支持直接修改正文并调用 notes.save。`,v.editorTextarea.value!==``&&(v.editorTextarea.value=``),v.saveStatus.textContent=_.savePending?`正在保存…`:_.saveMessage??`未选中笔记`,v.saveStatus.classList.toggle(`editor-save-status--error`,_.noteError!==null);return}let t=_.currentDocument;v.editorTitle.textContent=t.title,v.editorPath.textContent=t.path,v.editorMeta.textContent=_.noteLoading?`正在重新加载笔记…`:`最近更新时间 ${Y(t.updatedAt)}`,v.editorTextarea.value!==_.editorDraft&&(v.editorTextarea.value=_.editorDraft);let n=_.noteError??_.saveMessage??(_.editorDirty?`有未保存修改`:`内容已同步`);v.saveStatus.textContent=n,v.saveStatus.classList.toggle(`editor-save-status--error`,_.noteError!==null)}function B(){if(v.searchInput.value=_.searchQuery,v.searchButton.disabled=_.searchLoading||_.searchQuery.trim().length===0||_.currentWorkspace==null,v.searchRebuildButton.disabled=_.searchRebuilding||_.currentWorkspace==null,v.searchStatus.textContent=_.searchError??_.searchStatus??`输入关键词后即可在当前工作区搜索。`,v.searchStatus.classList.toggle(`inline-status--error`,_.searchError!==null),!_.currentWorkspace){v.searchResults.innerHTML=`<div class="empty-state">先连接一个工作区，再执行搜索。</div>`;return}if(_.searchLoading){v.searchResults.innerHTML=`<div class="empty-state">正在扫描与匹配 Markdown 笔记…</div>`;return}if(_.searchResults.length===0){v.searchResults.innerHTML=`<div class="empty-state">搜索结果会显示在这里；点击结果可直接打开对应笔记。</div>`;return}v.searchResults.innerHTML=_.searchResults.map(e=>{let t=e.excerpt.trim().length>0?e.excerpt:`暂无摘要`;return`
+        <button class="search-card" type="button" data-search-path="${X(e.path)}">
+          <div class="note-card-title">${X(e.title)}</div>
+          <div class="note-card-meta">${X(e.path)} · ${X(Y(e.updatedAt))}</div>
+          <div class="note-card-excerpt">${X(t)}</div>
+        </button>
+      `}).join(``)}function V(){if(v.themeSelect.value=_.settingsThemeDraft,v.saveSettingsButton.disabled=_.settingsSaving,v.clearRecentsButton.disabled=_.settingsSaving||_.recentWorkspaces.length===0,v.settingsStatus.textContent=_.settingsStatus??`当前可保存主题，并管理最近工作区记录。`,v.settingsStatus.classList.toggle(`inline-status--error`,_.settingsIsError),_.recentWorkspaces.length===0){v.settingsRecentList.innerHTML=`<div class="empty-inline">暂无最近工作区记录。</div>`;return}v.settingsRecentList.innerHTML=_.recentWorkspaces.map(e=>`<div class="recent-list-item">${X(e)}</div>`).join(``)}function ye(){v.runtimeState.textContent=[`bootstrapReady=${m.__ZIGDESK_BOOTSTRAP_READY__===!0}`,`windowLabel=${m.__ZIGDESK_CURRENT_WINDOW_LABEL__??`unknown`}`,`source=${m.__ZIGDESK_SOURCE__??`unknown`}`].join(` | `)}function H(){return _.currentDocument!==null&&_.editorDirty&&!_.savePending}function U(e){return H()?window.confirm(`当前笔记有未保存修改。\n继续${e}会丢失这些内容。\n\n是否继续？`)?(_.currentDocument?(_.editorDraft=_.currentDocument.body,_.saveMessage=`已放弃未保存修改 · ${Y(_.currentDocument.updatedAt)}`):(_.editorDraft=``,_.saveMessage=null),_.editorDirty=!1,_.noteError=null,z(),R(),L(),!0):(W(`已取消操作，当前草稿已保留`),!1):!0}window.addEventListener(`beforeunload`,e=>{H()&&(e.preventDefault(),e.returnValue=``)});function be(){G(`single-window shell mounted`),G(`D2-D6 + Search UI binding enabled: workspace, note CRUD, editor, settings, search`),G(`diag-count=${g.length}`)}function W(e,t=!1){v.statusPill.textContent=e,v.statusPill.classList.toggle(`status-pill--error`,t)}function G(e){v.output.textContent+=`${e}\n`}function xe(e){let t=q(e);G(`authority-error => ${JSON.stringify(t,null,2)}`);let n=t.details_json??t.detailsJson,r=typeof n==`string`?Se(n):void 0;r&&G(`authority-details => ${JSON.stringify(r,null,2)}`)}function K(e){let t=q(e);return t.code?`${t.message} (${t.code})`:t.message}function q(e){if(e instanceof Error){let t=e;return{message:e.message,code:typeof t.code==`string`?t.code:void 0,details_json:typeof t.details_json==`string`?t.details_json:void 0,detailsJson:typeof t.detailsJson==`string`?t.detailsJson:void 0}}return J(e)?{message:e.message,code:e.code,details_json:e.details_json}:{message:String(e)}}function J(e){return typeof e==`object`&&!!e&&`message`in e&&`code`in e}function Se(e){if(e)try{return JSON.parse(e)}catch{return}}function Ce(e){return e===`light`||e===`dark`||e===`system`?e:`system`}function Y(e){return Number.isFinite(e)?ce.format(new Date(e)):`未知时间`}function X(e){return e.split(`&`).join(`&amp;`).split(`<`).join(`&lt;`).split(`>`).join(`&gt;`).split(`"`).join(`&quot;`).split(`'`).join(`&#39;`)}function Z(e){let t=document.getElementById(e);if(!(t instanceof HTMLElement))throw Error(`missing #${e}`);return t}function Q(e){let t=document.getElementById(e);if(!(t instanceof HTMLButtonElement))throw Error(`missing button #${e}`);return t}function $(e){let t=document.getElementById(e);if(!(t instanceof HTMLInputElement))throw Error(`missing input #${e}`);return t}function we(e){let t=document.getElementById(e);if(!(t instanceof HTMLTextAreaElement))throw Error(`missing textarea #${e}`);return t}function Te(e){let t=document.getElementById(e);if(!(t instanceof HTMLSelectElement))throw Error(`missing select #${e}`);return t}function Ee(){return`
+    <div class="shell-root">
+      <aside class="shell-sidebar">
+        <div class="brand-block">
+          <div class="brand-kicker">zigdesk prototype</div>
+          <h1>NoteGen Desktop</h1>
+          <p class="brand-copy">A focused local note workspace built on a single-window shell.</p>
+        </div>
+
+        <nav class="sidebar-nav">
+          <button id="nav-workspace" class="nav-item nav-item--active" type="button">Workspace</button>
+          <button id="nav-search" class="nav-item" type="button">Search</button>
+          <button id="nav-settings" class="nav-item" type="button">Settings</button>
+        </nav>
+
+        <div class="settings-entry">
+          <div>
+            <div class="settings-title">Settings</div>
+            <div id="settings-summary" class="settings-copy"></div>
+          </div>
+          <button id="reload-state-btn" class="ghost-button" type="button">Reload</button>
+        </div>
+      </aside>
+
+      <main class="workspace-root">
+        <header class="topbar">
+          <div>
+            <div class="topbar-kicker">Single-window app shell</div>
+            <div class="topbar-title">Workspace, note lifecycle, editor, settings, and search are wired to host commands</div>
+          </div>
+          <div class="topbar-actions">
+            <span id="shell-status" class="status-pill">Waiting for host</span>
+            <button id="meta-btn" class="primary-button" type="button">Invoke Metadata</button>
+            <button id="authority-btn" class="ghost-button" type="button">Test Authority Deny</button>
+          </div>
+        </header>
+
+        <section id="workspace-view" class="view-section">
+          <section class="workspace-grid">
+            <section class="panel panel--list">
+              <div class="panel-header">
+                <div>
+                  <div class="panel-kicker">Workspace + Notes</div>
+                  <h2>当前工作区</h2>
+                </div>
+                <button id="notes-refresh-btn" class="ghost-button" type="button">Refresh</button>
+              </div>
+
+              <div class="workspace-card">
+                <label class="field-label" for="workspace-input">Workspace path</label>
+                <div class="workspace-input-row">
+                  <input id="workspace-input" class="workspace-input" type="text" placeholder="输入本地工作区路径" />
+                  <button id="workspace-connect-btn" class="primary-button" type="button">Connect</button>
+                </div>
+                <div id="workspace-current" class="workspace-current"></div>
+                <div>
+                  <div class="subsection-title">Recent workspaces</div>
+                  <div id="recent-workspaces" class="recent-workspaces"></div>
+                </div>
+              </div>
+
+              <div class="note-actions-grid">
+                <section class="note-action-card">
+                  <div class="subsection-title">Create note</div>
+                  <input id="create-title-input" class="workspace-input workspace-input--compact" type="text" placeholder="标题（可选，和路径二选一即可）" />
+                  <input id="create-path-input" class="workspace-input workspace-input--compact" type="text" placeholder="路径（可选，如 notes/today.md）" />
+                  <button id="create-note-btn" class="primary-button" type="button">Create</button>
+                </section>
+
+                <section class="note-action-card">
+                  <div class="subsection-title">Selected note actions</div>
+                  <input id="rename-path-input" class="workspace-input workspace-input--compact" type="text" placeholder="新的相对路径，如 archive/today.md" />
+                  <div class="action-row">
+                    <button id="rename-note-btn" class="ghost-button" type="button">Rename</button>
+                    <button id="delete-note-btn" class="danger-button" type="button">Delete</button>
+                  </div>
+                </section>
+              </div>
+
+              <div id="note-actions-status" class="inline-status"></div>
+              <div id="notes-list" class="note-list"></div>
+            </section>
+
+            <section class="panel panel--editor">
+              <div class="panel-header">
+                <div>
+                  <div class="panel-kicker">Editor</div>
+                  <h2>选中的笔记</h2>
+                </div>
+                <div class="editor-header-actions">
+                  <span id="editor-save-status" class="editor-save-status">未选中笔记</span>
+                  <button id="save-btn" class="primary-button" type="button">Save</button>
+                </div>
+              </div>
+
+              <div class="editor-surface">
+                <div id="editor-empty" class="empty-state">从左侧列表中打开一篇笔记后即可编辑。</div>
+                <div class="editor-stack">
+                  <div class="editor-header-block">
+                    <div id="editor-title" class="editor-title">尚未选择笔记</div>
+                    <div id="editor-note-path" class="editor-note-path">从左侧列表中打开一篇笔记后即可编辑。</div>
+                    <div id="editor-note-meta" class="editor-note-meta">支持直接修改正文并调用 notes.save。</div>
+                  </div>
+                  <textarea id="editor-textarea" class="editor-textarea" spellcheck="false"></textarea>
+                </div>
+              </div>
+            </section>
+          </section>
+        </section>
+
+        <section id="search-view" class="view-section" hidden>
+          <section class="panel panel--full">
+            <div class="panel-header">
+              <div>
+                <div class="panel-kicker">Search</div>
+                <h2>搜索当前工作区</h2>
+              </div>
+              <div class="helper-copy">基于 path / title / 简单内容匹配</div>
+            </div>
+            <div class="search-toolbar">
+              <input id="search-input" class="workspace-input" type="text" placeholder="输入标题、路径或正文片段" />
+              <button id="search-btn" class="primary-button" type="button">Search</button>
+              <button id="search-rebuild-btn" class="ghost-button" type="button">Rebuild Index</button>
+            </div>
+            <div id="search-status" class="inline-status"></div>
+            <div id="search-results" class="search-results"></div>
+          </section>
+        </section>
+
+        <section id="settings-view" class="view-section" hidden>
+          <section class="panel panel--full">
+            <div class="panel-header">
+              <div>
+                <div class="panel-kicker">Settings</div>
+                <h2>应用设置</h2>
+              </div>
+              <div class="helper-copy">当前保存到产品本地 store 中</div>
+            </div>
+
+            <div class="settings-grid">
+              <section class="settings-card">
+                <div class="subsection-title">Theme</div>
+                <select id="theme-select" class="theme-select">
+                  <option value="system">System</option>
+                  <option value="dark">Dark</option>
+                  <option value="light">Light</option>
+                </select>
+                <button id="save-settings-btn" class="primary-button" type="button">Save Settings</button>
+                <div id="settings-status" class="inline-status"></div>
+              </section>
+
+              <section class="settings-card">
+                <div class="subsection-title">Recent workspaces</div>
+                <div id="settings-recent-list" class="recent-list"></div>
+                <button id="clear-recents-btn" class="ghost-button" type="button">Clear History</button>
+              </section>
+            </div>
+          </section>
+        </section>
+
+        <section class="panel panel--runtime">
+          <div class="panel-header panel-header--compact">
+            <div>
+              <div class="panel-kicker">Runtime</div>
+              <h2>Host / bridge diagnostics</h2>
+            </div>
+          </div>
+          <div id="runtime-state" class="runtime-state"></div>
+          <pre id="output" class="runtime-output"></pre>
+        </section>
+      </main>
+    </div>
+  `}function De(){let e=document.createElement(`style`);e.textContent=`
+    :root {
+      color-scheme: dark;
+      --bg: #07111f;
+      --panel: rgba(15, 23, 42, 0.88);
+      --panel-strong: #0f172a;
+      --panel-soft: rgba(30, 41, 59, 0.76);
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-strong: #0ea5e9;
+      --danger: #fb7185;
+      --danger-strong: #ef4444;
+      --shadow: 0 24px 80px rgba(2, 8, 23, 0.45);
+    }
+
+    :root[data-theme='light'] {
+      color-scheme: light;
+      --bg: #f4f7fb;
+      --panel: rgba(255, 255, 255, 0.92);
+      --panel-strong: #ffffff;
+      --panel-soft: rgba(241, 245, 249, 0.95);
+      --border: rgba(15, 23, 42, 0.12);
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --accent-strong: #0ea5e9;
+      --danger: #e11d48;
+      --danger-strong: #be123c;
+      --shadow: 0 20px 60px rgba(15, 23, 42, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, Arial, sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(14, 165, 233, 0.18), transparent 30%),
+        radial-gradient(circle at bottom right, rgba(59, 130, 246, 0.16), transparent 26%),
+        linear-gradient(135deg, #020617 0%, var(--bg) 48%, #0f172a 100%);
+      color: var(--text);
+    }
+
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+    }
+
+    .shell-root {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 280px 1fr;
+    }
+
+    .shell-sidebar {
+      padding: 28px 22px;
+      border-right: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(15, 23, 42, 0.86));
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    :root[data-theme='light'] .shell-sidebar {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(241, 245, 249, 0.92));
+    }
+
+    .brand-block h1,
+    .panel-header h2 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+
+    .brand-kicker,
+    .topbar-kicker,
+    .panel-kicker,
+    .subsection-title,
+    .field-label,
+    .workspace-current-label {
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .brand-kicker,
+    .topbar-kicker,
+    .panel-kicker,
+    .field-label,
+    .workspace-current-label {
+      margin-bottom: 10px;
+    }
+
+    .subsection-title {
+      margin-bottom: 12px;
+    }
+
+    .brand-copy,
+    .settings-copy,
+    .note-card-meta,
+    .runtime-state,
+    .workspace-current-empty,
+    .editor-note-path,
+    .editor-note-meta,
+    .note-card-excerpt,
+    .settings-summary-copy,
+    .helper-copy {
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .sidebar-nav,
+    .view-section,
+    .note-list,
+    .recent-workspaces,
+    .search-results,
+    .recent-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .nav-item,
+    .ghost-button,
+    .primary-button,
+    .danger-button,
+    .recent-chip,
+    .note-card,
+    .search-card {
+      border-radius: 14px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 120ms ease, border-color 120ms ease, background 120ms ease;
+    }
+
+    .nav-item {
+      text-align: left;
+      padding: 13px 14px;
+      color: var(--text);
+      background: rgba(30, 41, 59, 0.42);
+    }
+
+    .nav-item--active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(14, 165, 233, 0.12));
+      border-color: rgba(56, 189, 248, 0.38);
+    }
+
+    .nav-item:hover:not(:disabled),
+    .ghost-button:hover:not(:disabled),
+    .primary-button:hover:not(:disabled),
+    .danger-button:hover:not(:disabled),
+    .note-card:hover:not(:disabled),
+    .search-card:hover:not(:disabled),
+    .recent-chip:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+
+    .settings-entry,
+    .panel,
+    .note-card,
+    .search-card,
+    .editor-surface,
+    .workspace-card,
+    .workspace-input,
+    .editor-textarea,
+    .recent-chip,
+    .note-action-card,
+    .settings-card,
+    .theme-select {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    .settings-entry {
+      margin-top: auto;
+      padding: 16px;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .settings-title,
+    .editor-title,
+    .note-card-title,
+    .topbar-title,
+    .workspace-current-path,
+    .settings-summary-value {
+      font-weight: 600;
+    }
+
+    .ghost-button,
+    .primary-button,
+    .danger-button,
+    .recent-chip {
+      padding: 10px 14px;
+      color: var(--text);
+      background: rgba(15, 23, 42, 0.7);
+      border-color: var(--border);
+    }
+
+    .primary-button {
+      background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+      color: #04111d;
+      border-color: transparent;
+      font-weight: 700;
+    }
+
+    .danger-button {
+      background: linear-gradient(135deg, var(--danger), var(--danger-strong));
+      color: white;
+      border-color: transparent;
+      font-weight: 700;
+    }
+
+    .ghost-button:disabled,
+    .primary-button:disabled,
+    .danger-button:disabled,
+    .recent-chip:disabled,
+    .note-card:disabled,
+    .search-card:disabled,
+    .workspace-input:disabled,
+    .editor-textarea:disabled,
+    .theme-select:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .recent-chip {
+      text-align: left;
+      font-size: 0.92rem;
+    }
+
+    .recent-chip--active {
+      border-color: rgba(56, 189, 248, 0.4);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(15, 23, 42, 0.86));
+    }
+
+    .workspace-root {
+      padding: 28px;
+      display: grid;
+      gap: 20px;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      align-items: center;
+    }
+
+    .topbar-actions,
+    .editor-header-actions,
+    .action-row,
+    .search-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill,
+    .editor-save-status,
+    .inline-status {
+      padding: 9px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      color: #bae6fd;
+      font-size: 0.9rem;
+    }
+
+    .status-pill--error,
+    .editor-save-status--error,
+    .inline-status--error {
+      color: #fecdd3;
+      background: rgba(251, 113, 133, 0.14);
+      border-color: rgba(251, 113, 133, 0.24);
+    }
+
+    :root[data-theme='light'] .status-pill,
+    :root[data-theme='light'] .editor-save-status,
+    :root[data-theme='light'] .inline-status {
+      color: #075985;
+      background: rgba(14, 165, 233, 0.12);
+    }
+
+    :root[data-theme='light'] .status-pill--error,
+    :root[data-theme='light'] .editor-save-status--error,
+    :root[data-theme='light'] .inline-status--error {
+      color: #9f1239;
+      background: rgba(244, 63, 94, 0.12);
+    }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(340px, 420px) 1fr;
+      gap: 20px;
+      min-height: 620px;
+    }
+
+    .panel,
+    .panel--full {
+      border-radius: 22px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .panel--runtime {
+      min-height: 200px;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .panel-header--compact {
+      align-items: flex-start;
+    }
+
+    .workspace-card,
+    .note-action-card,
+    .settings-card {
+      padding: 18px;
+      border-radius: 18px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .note-actions-grid,
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .workspace-input-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+    }
+
+    .workspace-input,
+    .editor-textarea,
+    .theme-select {
+      width: 100%;
+      border-radius: 16px;
+      padding: 14px 16px;
+      color: var(--text);
+      background: rgba(2, 6, 23, 0.72);
+      outline: none;
+    }
+
+    .workspace-input--compact {
+      padding: 12px 14px;
+    }
+
+    :root[data-theme='light'] .workspace-input,
+    :root[data-theme='light'] .editor-textarea,
+    :root[data-theme='light'] .theme-select {
+      background: rgba(255, 255, 255, 0.88);
+    }
+
+    .workspace-input:focus,
+    .editor-textarea:focus,
+    .theme-select:focus {
+      border-color: rgba(56, 189, 248, 0.46);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+
+    .workspace-current {
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: rgba(2, 6, 23, 0.42);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      display: grid;
+      gap: 8px;
+    }
+
+    .note-card,
+    .search-card {
+      padding: 15px;
+      border-radius: 18px;
+      text-align: left;
+      color: var(--text);
+      display: grid;
+      gap: 8px;
+    }
+
+    .note-card--active {
+      border-color: rgba(56, 189, 248, 0.34);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(15, 23, 42, 0.82));
+    }
+
+    .editor-surface {
+      flex: 1;
+      border-radius: 20px;
+      padding: 22px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(15, 23, 42, 0.78));
+      display: grid;
+      gap: 16px;
+    }
+
+    .editor-stack {
+      display: grid;
+      gap: 16px;
+      min-height: 100%;
+    }
+
+    .editor-header-block {
+      display: grid;
+      gap: 8px;
+    }
+
+    .editor-note-path {
+      word-break: break-all;
+    }
+
+    .editor-textarea {
+      min-height: 360px;
+      resize: vertical;
+      line-height: 1.7;
+    }
+
+    .empty-state,
+    .empty-inline,
+    .recent-list-item {
+      color: var(--muted);
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px dashed rgba(148, 163, 184, 0.2);
+      background: rgba(2, 6, 23, 0.36);
+      line-height: 1.6;
+    }
+
+    .empty-inline,
+    .recent-list-item {
+      padding: 12px 14px;
+    }
+
+    .empty-state--error {
+      color: #fecdd3;
+      border-color: rgba(251, 113, 133, 0.28);
+      background: rgba(127, 29, 29, 0.18);
+    }
+
+    .runtime-output {
+      margin: 0;
+      padding: 16px;
+      border-radius: 16px;
+      background: rgba(2, 6, 23, 0.85);
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      min-height: 96px;
+      border: 1px solid rgba(148, 163, 184, 0.1);
+    }
+
+    @media (max-width: 1280px) {
+      .workspace-grid,
+      .note-actions-grid,
+      .settings-grid {
+        grid-template-columns: 1fr;
       }
-      main {
-        max-width: 900px;
-        margin: 48px auto;
-        padding: 32px;
-        border-radius: 16px;
-        background: #111827;
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    @media (max-width: 1200px) {
+      .topbar {
+        align-items: flex-start;
+        flex-direction: column;
       }
-      .muted {
-        color: #9ca3af;
+    }
+
+    @media (max-width: 1100px) {
+      .shell-root {
+        grid-template-columns: 1fr;
       }
-      button {
-        margin-right: 12px;
-        padding: 10px 14px;
-        border: 0;
-        border-radius: 10px;
-        background: #2563eb;
-        color: white;
-        cursor: pointer;
+
+      .shell-sidebar {
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
       }
-      pre {
-        white-space: pre-wrap;
-        background: #030712;
-        padding: 16px;
-        border-radius: 12px;
+
+      .workspace-grid {
+        grid-template-columns: 1fr;
       }
-    </style>
+    }
+
+    @media (max-width: 640px) {
+      .workspace-input-row,
+      .search-toolbar,
+      .action-row {
+        grid-template-columns: 1fr;
+        display: grid;
+      }
+
+      .editor-header-actions,
+      .topbar-actions {
+        width: 100%;
+      }
+
+      .editor-save-status,
+      .status-pill,
+      .inline-status {
+        width: 100%;
+      }
+    }
+  `,document.head.appendChild(e)}</script>
   </head>
   <body>
     <div id="app"></div>
-    <script type="module" src="./main.js"></script>
   </body>
 </html>
