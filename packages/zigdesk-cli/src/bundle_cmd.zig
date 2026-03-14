@@ -27,6 +27,8 @@ pub fn runBundle(allocator: std.mem.Allocator, project_dir: []const u8, writer: 
     defer allocator.free(resources_source_dir);
     const sidecars_source_dir = try project.joinProjectPath(allocator, project_dir, &.{"sidecars"});
     defer allocator.free(sidecars_source_dir);
+    const host_artifact_source_path = try resolveKnownHostArtifact(allocator, project_dir, loaded.resolved_manifest.platform orelse project.currentPlatform());
+    defer if (host_artifact_source_path) |value| allocator.free(value);
 
     var bundle_report = try bundler.bundleDir(.{
         .allocator = allocator,
@@ -37,12 +39,78 @@ pub fn runBundle(allocator: std.mem.Allocator, project_dir: []const u8, writer: 
         .arch = @tagName(@import("builtin").cpu.arch),
         .resources_source_dir = if (project.dirExists(resources_source_dir)) resources_source_dir else null,
         .sidecars_source_dir = if (project.dirExists(sidecars_source_dir)) sidecars_source_dir else null,
+        .host_artifact_source_path = host_artifact_source_path,
     });
     defer bundle_report.deinit();
 
     try out.print("[bundle] wrote {s}\n", .{bundle_dir});
+    if (host_artifact_source_path) |value| {
+        if (project.fileExists(value)) {
+            try out.print("[bundle] host-artifact={s}\n", .{value});
+        } else {
+            try out.print("[bundle] host-artifact-missing={s}\n", .{value});
+        }
+    }
 
     return .{ .allocator = allocator, .bundle_dir = bundle_dir };
+}
+
+fn resolveKnownHostArtifact(allocator: std.mem.Allocator, project_dir: []const u8, platform: project.Platform) !?[]u8 {
+    const absolute_project_dir = try std.fs.cwd().realpathAlloc(allocator, project_dir);
+    defer allocator.free(absolute_project_dir);
+
+    const normalized_project_dir = try normalizePathForMatch(allocator, absolute_project_dir);
+    defer allocator.free(normalized_project_dir);
+
+    if (pathMatchesProjectSuffix(normalized_project_dir, "apps/notegen-desktop")) {
+        const workspace_root = try findWorkspaceRoot(allocator, absolute_project_dir);
+        defer allocator.free(workspace_root);
+        const binary_name = switch (platform) {
+            .windows => "notegen-desktop-prototype.exe",
+            else => "notegen-desktop-prototype",
+        };
+        return try std.fs.path.join(allocator, &.{ workspace_root, "zig-out", "bin", binary_name });
+    }
+
+    return null;
+}
+
+fn normalizePathForMatch(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
+    const normalized = try allocator.dupe(u8, path);
+    for (normalized) |*byte| {
+        if (byte.* == '\\') byte.* = '/';
+    }
+    return normalized;
+}
+
+fn pathMatchesProjectSuffix(normalized_path: []const u8, suffix: []const u8) bool {
+    const trimmed_path = std.mem.trimRight(u8, normalized_path, "/");
+    if (std.mem.eql(u8, trimmed_path, suffix)) return true;
+    if (!std.mem.endsWith(u8, trimmed_path, suffix)) return false;
+    if (trimmed_path.len == suffix.len) return true;
+    return trimmed_path[trimmed_path.len - suffix.len - 1] == '/';
+}
+
+fn findWorkspaceRoot(allocator: std.mem.Allocator, absolute_project_dir: []const u8) ![]u8 {
+    var current = try allocator.dupe(u8, absolute_project_dir);
+    errdefer allocator.free(current);
+
+    while (true) {
+        const build_file = try std.fs.path.join(allocator, &.{ current, "build.zig" });
+        const has_build_file = project.fileExists(build_file);
+        allocator.free(build_file);
+        if (has_build_file) return current;
+
+        const parent = std.fs.path.dirname(current) orelse break;
+        if (std.mem.eql(u8, parent, current)) break;
+
+        const next = try allocator.dupe(u8, parent);
+        allocator.free(current);
+        current = next;
+    }
+
+    allocator.free(current);
+    return error.KnownHostArtifactWorkspaceRootNotFound;
 }
 
 test "bundle produces minimal app directory layout" {
@@ -72,4 +140,24 @@ test "bundle produces minimal app directory layout" {
     try std.testing.expect(project.fileExists(manifest_file));
     try std.testing.expect(project.fileExists(host_placeholder));
     try std.testing.expect(project.fileExists(frontend_file));
+}
+
+test "bundle command resolves known notegen host artifact path" {
+    var tmp_dir = std.testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+
+    try tmp_dir.dir.makePath("apps/notegen-desktop");
+    try tmp_dir.dir.makePath("zig-out/bin");
+    try tmp_dir.dir.writeFile(.{ .sub_path = "build.zig", .data = "pub fn build(_: *anyopaque) void {}\n" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "zig-out/bin/notegen-desktop-prototype.exe", .data = "binary" });
+
+    const project_root = try tmp_dir.dir.realpathAlloc(std.testing.allocator, "apps/notegen-desktop");
+    defer std.testing.allocator.free(project_root);
+
+    const host_artifact = try resolveKnownHostArtifact(std.testing.allocator, project_root, .windows);
+    defer if (host_artifact) |value| std.testing.allocator.free(value);
+
+    try std.testing.expect(host_artifact != null);
+    try std.testing.expect(project.fileExists(host_artifact.?));
+    try std.testing.expect(std.mem.endsWith(u8, host_artifact.?, "zig-out\\bin\\notegen-desktop-prototype.exe"));
 }

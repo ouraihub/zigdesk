@@ -9,6 +9,7 @@ pub const BundleOptions = struct {
     arch: []const u8,
     resources_source_dir: ?[]const u8 = null,
     sidecars_source_dir: ?[]const u8 = null,
+    host_artifact_source_path: ?[]const u8 = null,
 };
 
 pub const BundleReport = struct {
@@ -59,7 +60,7 @@ pub fn bundleDir(options: BundleOptions) !BundleReport {
     try syncOptionalDirectory(options.allocator, options.resources_source_dir, options.bundle_dir, "resources", "resources placeholder\n");
     try syncOptionalDirectory(options.allocator, options.sidecars_source_dir, options.bundle_dir, "sidecars", "sidecars placeholder\n");
 
-    try writeIntoSubdir(options.bundle_dir, "bin", "app-host-placeholder.txt", "host binary placeholder\n");
+    try syncHostArtifact(options.allocator, options.host_artifact_source_path, options.bundle_dir);
 
     const updater_metadata = UpdaterMetadata{
         .version = options.version,
@@ -101,6 +102,45 @@ fn syncOptionalDirectory(
     var handle = try ensureProjectDir(target_dir);
     defer handle.close();
     try handle.writeFile(.{ .sub_path = ".keep", .data = placeholder });
+}
+
+fn syncHostArtifact(allocator: std.mem.Allocator, source_path: ?[]const u8, bundle_dir: []const u8) !void {
+    var artifact_bytes: ?[]u8 = null;
+    defer if (artifact_bytes) |bytes| allocator.free(bytes);
+    var artifact_filename: ?[]const u8 = null;
+
+    if (source_path) |path| {
+        if (fileExists(path)) {
+            artifact_filename = std.fs.path.basename(path);
+            artifact_bytes = try readFileAlloc(allocator, path, 64 * 1024 * 1024);
+        }
+    }
+
+    try clearSubdir(allocator, bundle_dir, "bin");
+
+    if (artifact_bytes) |bytes| {
+        try writeIntoSubdir(bundle_dir, "bin", artifact_filename.?, bytes);
+        return;
+    }
+
+    try writeIntoSubdir(bundle_dir, "bin", "app-host-placeholder.txt", "host binary placeholder\n");
+}
+
+fn clearSubdir(allocator: std.mem.Allocator, bundle_dir: []const u8, subdir: []const u8) !void {
+    const dir_path = try std.fs.path.join(allocator, &.{ bundle_dir, subdir });
+    defer allocator.free(dir_path);
+
+    var dir = try openDirForPath(dir_path, true);
+    defer dir.close();
+
+    var iterator = dir.iterate();
+    while (try iterator.next()) |entry| {
+        switch (entry.kind) {
+            .directory => try dir.deleteTree(entry.name),
+            .file, .sym_link => try dir.deleteFile(entry.name),
+            else => {},
+        }
+    }
 }
 
 fn copyIntoSubdir(allocator: std.mem.Allocator, source_root: []const u8, bundle_dir: []const u8, subdir: []const u8) !void {
@@ -204,6 +244,15 @@ fn dirExists(path: []const u8) bool {
     return true;
 }
 
+fn fileExists(path: []const u8) bool {
+    if (std.fs.path.isAbsolute(path)) {
+        std.fs.accessAbsolute(path, .{}) catch return false;
+        return true;
+    }
+    std.fs.cwd().access(path, .{}) catch return false;
+    return true;
+}
+
 fn splitAbsolutePath(path: []const u8) !struct { root: []const u8, rest: []const u8 } {
     if (path.len >= 3 and path[1] == ':' and (path[2] == '\\' or path[2] == '/')) {
         return .{
@@ -255,6 +304,119 @@ test "bundler creates dir target and updater metadata" {
     const updater_bytes = try readFileAlloc(std.testing.allocator, report.updater_metadata_path, 1024);
     defer std.testing.allocator.free(updater_bytes);
 
+    const host_placeholder = try std.fs.path.join(std.testing.allocator, &.{ bundle_dir, "bin", "app-host-placeholder.txt" });
+    defer std.testing.allocator.free(host_placeholder);
+
     try std.testing.expect(dirExists(bundle_dir));
+    try std.testing.expect(fileExists(host_placeholder));
     try std.testing.expect(std.mem.indexOf(u8, updater_bytes, "placeholder-signature") != null);
+}
+
+test "bundler copies host artifact when provided" {
+    var tmp_dir = std.testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+    try tmp_dir.dir.makeDir("build");
+    try tmp_dir.dir.makeDir("build/frontend");
+    try tmp_dir.dir.makeDir("build/generated");
+    try tmp_dir.dir.makeDir("host");
+    try tmp_dir.dir.writeFile(.{ .sub_path = "build/frontend/index.html", .data = "<div>hello</div>" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "build/generated/manifest.resolved.json", .data = "{}" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "build/generated/capabilities.resolved.json", .data = "{}" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "build/generated/permissions.resolved.json", .data = "{}" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "host/notegen-desktop-prototype.exe", .data = "binary" });
+
+    const root = try tmp_dir.dir.realpathAlloc(std.testing.allocator, ".");
+    defer std.testing.allocator.free(root);
+    const build_dir = try std.fs.path.join(std.testing.allocator, &.{ root, "build" });
+    defer std.testing.allocator.free(build_dir);
+    const bundle_dir = try std.fs.path.join(std.testing.allocator, &.{ root, "bundle", "app" });
+    defer std.testing.allocator.free(bundle_dir);
+    const host_artifact = try std.fs.path.join(std.testing.allocator, &.{ root, "host", "notegen-desktop-prototype.exe" });
+    defer std.testing.allocator.free(host_artifact);
+
+    var report = try bundleDir(.{
+        .allocator = std.testing.allocator,
+        .build_dir = build_dir,
+        .bundle_dir = bundle_dir,
+        .version = "0.1.0",
+        .platform = "windows",
+        .arch = "x86_64",
+        .host_artifact_source_path = host_artifact,
+    });
+    defer report.deinit();
+
+    const bundled_host = try std.fs.path.join(std.testing.allocator, &.{ bundle_dir, "bin", "notegen-desktop-prototype.exe" });
+    defer std.testing.allocator.free(bundled_host);
+    const bundled_placeholder = try std.fs.path.join(std.testing.allocator, &.{ bundle_dir, "bin", "app-host-placeholder.txt" });
+    defer std.testing.allocator.free(bundled_placeholder);
+
+    try std.testing.expect(fileExists(bundled_host));
+    try std.testing.expect(!fileExists(bundled_placeholder));
+}
+
+test "bundler cleans stale host outputs across reruns" {
+    var tmp_dir = std.testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+    try tmp_dir.dir.makeDir("build");
+    try tmp_dir.dir.makeDir("build/frontend");
+    try tmp_dir.dir.makeDir("build/generated");
+    try tmp_dir.dir.makeDir("host");
+    try tmp_dir.dir.writeFile(.{ .sub_path = "build/frontend/index.html", .data = "<div>hello</div>" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "build/generated/manifest.resolved.json", .data = "{}" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "build/generated/capabilities.resolved.json", .data = "{}" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "build/generated/permissions.resolved.json", .data = "{}" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "host/notegen-desktop-prototype.exe", .data = "binary-v1" });
+
+    const root = try tmp_dir.dir.realpathAlloc(std.testing.allocator, ".");
+    defer std.testing.allocator.free(root);
+    const build_dir = try std.fs.path.join(std.testing.allocator, &.{ root, "build" });
+    defer std.testing.allocator.free(build_dir);
+    const bundle_dir = try std.fs.path.join(std.testing.allocator, &.{ root, "bundle", "app" });
+    defer std.testing.allocator.free(bundle_dir);
+    const host_artifact = try std.fs.path.join(std.testing.allocator, &.{ root, "host", "notegen-desktop-prototype.exe" });
+    defer std.testing.allocator.free(host_artifact);
+    const bundled_host = try std.fs.path.join(std.testing.allocator, &.{ bundle_dir, "bin", "notegen-desktop-prototype.exe" });
+    defer std.testing.allocator.free(bundled_host);
+    const bundled_placeholder = try std.fs.path.join(std.testing.allocator, &.{ bundle_dir, "bin", "app-host-placeholder.txt" });
+    defer std.testing.allocator.free(bundled_placeholder);
+
+    var first_report = try bundleDir(.{
+        .allocator = std.testing.allocator,
+        .build_dir = build_dir,
+        .bundle_dir = bundle_dir,
+        .version = "0.1.0",
+        .platform = "windows",
+        .arch = "x86_64",
+    });
+    defer first_report.deinit();
+
+    try std.testing.expect(fileExists(bundled_placeholder));
+    try std.testing.expect(!fileExists(bundled_host));
+
+    var second_report = try bundleDir(.{
+        .allocator = std.testing.allocator,
+        .build_dir = build_dir,
+        .bundle_dir = bundle_dir,
+        .version = "0.1.0",
+        .platform = "windows",
+        .arch = "x86_64",
+        .host_artifact_source_path = host_artifact,
+    });
+    defer second_report.deinit();
+
+    try std.testing.expect(fileExists(bundled_host));
+    try std.testing.expect(!fileExists(bundled_placeholder));
+
+    var third_report = try bundleDir(.{
+        .allocator = std.testing.allocator,
+        .build_dir = build_dir,
+        .bundle_dir = bundle_dir,
+        .version = "0.1.0",
+        .platform = "windows",
+        .arch = "x86_64",
+    });
+    defer third_report.deinit();
+
+    try std.testing.expect(fileExists(bundled_placeholder));
+    try std.testing.expect(!fileExists(bundled_host));
 }
