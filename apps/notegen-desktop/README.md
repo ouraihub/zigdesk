@@ -38,6 +38,7 @@ zig build run-notegen-desktop-prototype
 
 - workspace 连接 / 最近工作区
 - 笔记列表与打开
+- 目录分组的笔记列表与刷新摘要
 - 新建 / 重命名 / 删除
 - 编辑保存反馈
 - 未保存草稿切换保护
