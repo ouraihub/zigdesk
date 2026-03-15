@@ -72,6 +72,7 @@ type AppState = {
   notes: NoteSummary[]
   notesLoading: boolean
   notesError: string | null
+  notesLastLoadedAt: number | null
   workspaceLoading: boolean
   selectedNotePath: string | null
   currentDocument: NoteDocument | null
@@ -100,6 +101,12 @@ type AppState = {
   settingsIsError: boolean
 }
 
+type NoteDirectoryGroup = {
+  directoryPath: string
+  label: string
+  notes: NoteSummary[]
+}
+
 type RefreshNotesOptions = {
   preserveSelection?: boolean
   openSelected?: boolean
@@ -125,6 +132,7 @@ type ShellElements = {
   workspaceConnectButton: HTMLButtonElement
   workspaceCurrent: HTMLElement
   notesRefreshButton: HTMLButtonElement
+  notesSummary: HTMLElement
   recentWorkspaces: HTMLElement
   createTitleInput: HTMLInputElement
   createPathInput: HTMLInputElement
@@ -178,6 +186,7 @@ const state: AppState = {
   notes: [],
   notesLoading: false,
   notesError: null,
+  notesLastLoadedAt: null,
   workspaceLoading: false,
   selectedNotePath: null,
   currentDocument: null,
@@ -227,6 +236,7 @@ const shell: ShellElements = {
   workspaceConnectButton: mustButton('workspace-connect-btn'),
   workspaceCurrent: mustElement('workspace-current'),
   notesRefreshButton: mustButton('notes-refresh-btn'),
+  notesSummary: mustElement('notes-summary'),
   recentWorkspaces: mustElement('recent-workspaces'),
   createTitleInput: mustInput('create-title-input'),
   createPathInput: mustInput('create-path-input'),
@@ -624,12 +634,14 @@ async function refreshNotes(options: RefreshNotesOptions = {}): Promise<void> {
   if (options.updateStatus !== false) {
     setShellStatus('正在加载笔记列表…')
   }
+  renderNotesSummary()
   renderNotesList()
 
   try {
     const notes = await invoke<NoteSummary[]>('notes.list')
     state.notes = notes
     state.notesError = null
+    state.notesLastLoadedAt = Date.now()
 
     const selectedPath = resolveSelectedPath(notes, options.preserveSelection === true)
     state.selectedNotePath = selectedPath
@@ -651,6 +663,18 @@ async function refreshNotes(options: RefreshNotesOptions = {}): Promise<void> {
     }
 
     if (options.openSelected === false) {
+      if (state.currentDocument && state.currentDocument.path !== selectedPath) {
+        clearCurrentDocumentState('刷新后当前笔记已不在列表中，请重新选择。')
+        if (options.updateStatus !== false) {
+          setShellStatus('笔记列表已刷新，当前笔记已不在列表中')
+        }
+        renderNotesSummary()
+        renderNotesList()
+        renderEditor()
+        renderNoteActions()
+        return
+      }
+
       if (options.updateStatus !== false) {
         setShellStatus('笔记列表已刷新')
       }
@@ -673,6 +697,7 @@ async function refreshNotes(options: RefreshNotesOptions = {}): Promise<void> {
     append(`notes.list.error => ${JSON.stringify(normalizeErrorPayload(error), null, 2)}`)
   } finally {
     state.notesLoading = false
+    renderNotesSummary()
     renderNotesList()
     renderEditor()
     renderNoteActions()
@@ -1093,6 +1118,16 @@ function clearNoteState(message: string): void {
   state.saveMessage = null
 }
 
+function clearCurrentDocumentState(message: string): void {
+  state.selectedNotePath = null
+  state.currentDocument = null
+  state.editorDraft = ''
+  state.editorDirty = false
+  state.renamePathInput = ''
+  state.noteError = message
+  state.saveMessage = null
+}
+
 function clearEditorForEmptyWorkspace(): void {
   state.selectedNotePath = null
   state.currentDocument = null
@@ -1109,6 +1144,7 @@ function renderAll(): void {
   renderSettingsSummary()
   renderRecentWorkspaces()
   renderNoteActions()
+  renderNotesSummary()
   renderNotesList()
   renderEditor()
   renderSearchView()
@@ -1198,6 +1234,33 @@ function renderNoteActions(): void {
   shell.noteActionsStatus.classList.toggle('inline-status--error', state.noteActionIsError)
 }
 
+function renderNotesSummary(): void {
+  if (!state.currentWorkspace) {
+    shell.notesSummary.hidden = true
+    return
+  }
+
+  shell.notesSummary.hidden = false
+  shell.notesSummary.classList.toggle('inline-status--error', state.notesError !== null)
+
+  if (state.notesLoading) {
+    shell.notesSummary.textContent = '正在刷新笔记列表…'
+    return
+  }
+
+  if (state.notesError) {
+    shell.notesSummary.textContent = '笔记列表刷新失败，请稍后重试。'
+    return
+  }
+
+  if (state.notesLastLoadedAt == null) {
+    shell.notesSummary.textContent = '连接工作区后即可查看目录分组与刷新摘要。'
+    return
+  }
+
+  shell.notesSummary.textContent = formatNotesRefreshSummary(state.notes, state.notesLastLoadedAt)
+}
+
 function renderNotesList(): void {
   if (!state.currentWorkspace) {
     shell.notesList.innerHTML = '<div class="empty-state">先连接一个工作区，再加载笔记列表。</div>'
@@ -1219,20 +1282,18 @@ function renderNotesList(): void {
     return
   }
 
-  shell.notesList.innerHTML = state.notes
-    .map((note) => {
-      const active = note.path === state.selectedNotePath
-      const excerpt = note.excerpt.trim().length > 0 ? note.excerpt : '暂无摘要'
+  shell.notesList.innerHTML = groupNotesByDirectory(state.notes)
+    .map((group) => {
       return `
-        <button
-          class="note-card${active ? ' note-card--active' : ''}"
-          type="button"
-          data-note-path="${escapeHtml(note.path)}"
-        >
-          <div class="note-card-title">${escapeHtml(note.title)}</div>
-          <div class="note-card-meta">${escapeHtml(note.path)} · ${escapeHtml(formatTimestamp(note.updatedAt))}</div>
-          <div class="note-card-excerpt">${escapeHtml(excerpt)}</div>
-        </button>
+        <section class="note-tree-group">
+          <div class="note-tree-group-header">
+            <span class="note-tree-group-label">${escapeHtml(group.label)}</span>
+            <span class="note-tree-group-count">${group.notes.length} 篇</span>
+          </div>
+          <div class="note-tree-group-list">
+            ${group.notes.map((note) => renderGroupedNoteCard(note)).join('')}
+          </div>
+        </section>
       `
     })
     .join('')
@@ -1472,6 +1533,91 @@ function formatTimestamp(value: number): string {
   return timeFormatter.format(new Date(value))
 }
 
+function renderGroupedNoteCard(note: NoteSummary): string {
+  const active = note.path === state.selectedNotePath
+  const excerpt = note.excerpt.trim().length > 0 ? note.excerpt : '暂无摘要'
+
+  return `
+    <button
+      class="note-card note-card--tree${active ? ' note-card--active' : ''}"
+      type="button"
+      data-note-path="${escapeHtml(note.path)}"
+    >
+      <div class="note-card-title">${escapeHtml(note.title)}</div>
+      <div class="note-card-meta note-card-meta--tree">${escapeHtml(getNoteLeafPath(note.path))} · ${escapeHtml(formatTimestamp(note.updatedAt))}</div>
+      <div class="note-card-excerpt">${escapeHtml(excerpt)}</div>
+    </button>
+  `
+}
+
+function groupNotesByDirectory(notes: NoteSummary[]): NoteDirectoryGroup[] {
+  const grouped = new Map<string, NoteSummary[]>()
+
+  for (const note of notes) {
+    const directoryPath = getNoteDirectoryPath(note.path)
+    const existing = grouped.get(directoryPath)
+    if (existing) {
+      existing.push(note)
+      continue
+    }
+
+    grouped.set(directoryPath, [note])
+  }
+
+  return Array.from(grouped.entries())
+    .sort(([leftPath], [rightPath]) => compareDirectoryPaths(leftPath, rightPath))
+    .map(([directoryPath, groupedNotes]) => ({
+      directoryPath,
+      label: directoryPath.length > 0 ? directoryPath : 'Workspace root',
+      notes: [...groupedNotes].sort((leftNote, rightNote) => leftNote.path.localeCompare(rightNote.path, 'zh-CN')),
+    }))
+}
+
+function compareDirectoryPaths(leftPath: string, rightPath: string): number {
+  if (leftPath.length === 0) {
+    return rightPath.length === 0 ? 0 : -1
+  }
+
+  if (rightPath.length === 0) {
+    return 1
+  }
+
+  return leftPath.localeCompare(rightPath, 'zh-CN')
+}
+
+function getNoteDirectoryPath(path: string): string {
+  const normalizedPath = path.split('\\').join('/')
+  const separatorIndex = normalizedPath.lastIndexOf('/')
+  if (separatorIndex < 0) {
+    return ''
+  }
+
+  return normalizedPath.slice(0, separatorIndex)
+}
+
+function getNoteLeafPath(path: string): string {
+  const normalizedPath = path.split('\\').join('/')
+  const separatorIndex = normalizedPath.lastIndexOf('/')
+  if (separatorIndex < 0) {
+    return normalizedPath
+  }
+
+  return normalizedPath.slice(separatorIndex + 1)
+}
+
+function formatNotesRefreshSummary(notes: NoteSummary[], lastLoadedAt: number): string {
+  const groups = groupNotesByDirectory(notes)
+  const directoryCount = groups.filter((group) => group.directoryPath.length > 0).length
+  const summaryParts = [`已刷新 · ${notes.length} 篇笔记`]
+
+  if (directoryCount > 0) {
+    summaryParts.push(`${directoryCount} 个目录`)
+  }
+
+  summaryParts.push(formatTimestamp(lastLoadedAt))
+  return summaryParts.join(' · ')
+}
+
 function escapeHtml(value: string): string {
   return value
     .split('&').join('&amp;')
@@ -1602,6 +1748,7 @@ function renderShellMarkup(): string {
               </div>
 
               <div id="note-actions-status" class="inline-status"></div>
+              <div id="notes-summary" class="inline-status notes-summary" hidden></div>
               <div id="notes-list" class="note-list"></div>
             </section>
 
@@ -1810,6 +1957,7 @@ function installInlineStyles(): void {
     .brand-copy,
     .settings-copy,
     .note-card-meta,
+    .note-tree-group-count,
     .runtime-state,
     .workspace-current-empty,
     .editor-note-path,
@@ -1826,7 +1974,9 @@ function installInlineStyles(): void {
     .note-list,
     .recent-workspaces,
     .search-results,
-    .recent-list {
+    .recent-list,
+    .note-tree-group,
+    .note-tree-group-list {
       display: grid;
       gap: 12px;
     }
@@ -2104,6 +2254,45 @@ function installInlineStyles(): void {
       color: var(--text);
       display: grid;
       gap: 8px;
+    }
+
+    .note-card--tree {
+      padding: 14px 15px;
+      gap: 6px;
+    }
+
+    .note-card-meta--tree {
+      font-size: 0.86rem;
+    }
+
+    .notes-summary {
+      justify-self: start;
+    }
+
+    .note-tree-group {
+      gap: 10px;
+    }
+
+    .note-tree-group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 4px;
+      font-size: 0.74rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .note-tree-group-label {
+      overflow-wrap: anywhere;
+    }
+
+    .note-tree-group-list {
+      margin-left: 8px;
+      padding-left: 14px;
+      border-left: 1px solid rgba(56, 189, 248, 0.14);
     }
 
     .note-card--active {
