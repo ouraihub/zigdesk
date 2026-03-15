@@ -16,6 +16,7 @@ pub const Platform = enum {
 
 pub const BuildConfig = struct {
     frontendDist: []const u8,
+    hostBinary: ?[]const u8 = null,
     devUrl: ?[]const u8 = null,
     beforeDevCommand: ?[]const u8 = null,
     beforeBuildCommand: ?[]const u8 = null,
@@ -23,6 +24,7 @@ pub const BuildConfig = struct {
 
 pub const BuildPatch = struct {
     frontendDist: ?[]const u8 = null,
+    hostBinary: ?[]const u8 = null,
     devUrl: ?[]const u8 = null,
     beforeDevCommand: ?[]const u8 = null,
     beforeBuildCommand: ?[]const u8 = null,
@@ -128,6 +130,7 @@ fn mergeBuildConfig(base: BuildConfig, patch: ?BuildPatch) BuildConfig {
     if (patch) |value| {
         return .{
             .frontendDist = value.frontendDist orelse base.frontendDist,
+            .hostBinary = if (value.hostBinary) |path| path else base.hostBinary,
             .devUrl = if (value.devUrl) |dev_url| dev_url else base.devUrl,
             .beforeDevCommand = if (value.beforeDevCommand) |command| command else base.beforeDevCommand,
             .beforeBuildCommand = if (value.beforeBuildCommand) |command| command else base.beforeBuildCommand,
@@ -180,6 +183,7 @@ test "manifest parses main configuration into stable model" {
         \\  "version": "0.1.0",
         \\  "build": {
         \\    "frontendDist": "./dist",
+        \\    "hostBinary": "zig-out/bin/my-app-host",
         \\    "devUrl": "http://localhost:5173",
         \\    "beforeDevCommand": "pnpm dev",
         \\    "beforeBuildCommand": "pnpm build"
@@ -222,6 +226,7 @@ test "manifest parses main configuration into stable model" {
     try std.testing.expectEqualStrings("MyApp", parsed.value.productName);
     try std.testing.expectEqualStrings("com.example.myapp", parsed.value.identifier);
     try std.testing.expectEqualStrings("./dist", parsed.value.build.frontendDist);
+    try std.testing.expectEqualStrings("zig-out/bin/my-app-host", parsed.value.build.hostBinary.?);
     try std.testing.expectEqual(@as(usize, 1), parsed.value.app.windows.len);
     try std.testing.expectEqualStrings("main", parsed.value.app.windows[0].label);
     try std.testing.expect(parsed.value.plugins != null);
@@ -233,7 +238,8 @@ test "manifest patch parses override fields" {
     const source =
         \\{
         \\  "build": {
-        \\    "devUrl": "http://localhost:4173"
+        \\    "devUrl": "http://localhost:4173",
+        \\    "hostBinary": "dist/host/app"
         \\  },
         \\  "app": {
         \\    "windows": [
@@ -256,6 +262,7 @@ test "manifest patch parses override fields" {
 
     try std.testing.expect(parsed.value.build != null);
     try std.testing.expectEqualStrings("http://localhost:4173", parsed.value.build.?.devUrl.?);
+    try std.testing.expectEqualStrings("dist/host/app", parsed.value.build.?.hostBinary.?);
     try std.testing.expect(parsed.value.app != null);
     try std.testing.expectEqual(@as(usize, 1), parsed.value.app.?.windows.?.len);
     try std.testing.expect(parsed.value.bundle != null);
@@ -269,6 +276,7 @@ test "merge manifest applies platform override semantics" {
         .version = "0.1.0",
         .build = .{
             .frontendDist = "./dist",
+            .hostBinary = "zig-out/bin/my-app-host",
             .devUrl = "http://localhost:5173",
             .beforeDevCommand = "pnpm dev",
             .beforeBuildCommand = "pnpm build",
@@ -289,6 +297,7 @@ test "merge manifest applies platform override semantics" {
     const patch = ManifestPatch{
         .build = .{
             .devUrl = "http://localhost:4173",
+            .hostBinary = "target/host/override-host",
         },
         .app = .{
             .windows = &.{.{ .label = "main", .title = "MyApp Windows", .width = 1440, .height = 900 }},
@@ -302,6 +311,7 @@ test "merge manifest applies platform override semantics" {
 
     try std.testing.expectEqualStrings("MyApp", merged.productName);
     try std.testing.expectEqualStrings("http://localhost:4173", merged.build.devUrl.?);
+    try std.testing.expectEqualStrings("target/host/override-host", merged.build.hostBinary.?);
     try std.testing.expectEqualStrings("MyApp Windows", merged.app.windows[0].title);
     try std.testing.expectEqual(@as(usize, 2), merged.bundle.?.targets.len);
     try std.testing.expect(merged.bundle.?.active);

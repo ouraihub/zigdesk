@@ -228,6 +228,7 @@ fn writeBuildJson(writer: anytype, build: manifest_model.BuildConfig) !void {
     try writer.writeByte('{');
     var first = true;
     try writeStringField(writer, &first, "frontendDist", build.frontendDist);
+    if (build.hostBinary) |path| try writeStringField(writer, &first, "hostBinary", path);
     if (build.devUrl) |dev_url| try writeStringField(writer, &first, "devUrl", dev_url);
     if (build.beforeDevCommand) |command| try writeStringField(writer, &first, "beforeDevCommand", command);
     if (build.beforeBuildCommand) |command| try writeStringField(writer, &first, "beforeBuildCommand", command);
@@ -466,7 +467,7 @@ test "resolved outputs include manifest capabilities and permissions" {
         .productName = "MyApp",
         .identifier = "com.example.myapp",
         .version = "0.1.0",
-        .build = .{ .frontendDist = "./dist" },
+        .build = .{ .frontendDist = "./dist", .hostBinary = "zig-out/bin/my-app-host" },
         .app = .{
             .windows = &.{.{ .label = "main", .title = "MyApp" }},
             .security = .{ .capabilities = &.{"main-desktop"} },
@@ -499,6 +500,7 @@ test "resolved outputs include manifest capabilities and permissions" {
 
     try std.testing.expect(outputs.isOk());
     try std.testing.expect(std.mem.indexOf(u8, outputs.manifest_json, "\"platform\":\"windows\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, outputs.manifest_json, "\"hostBinary\":\"zig-out/bin/my-app-host\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, outputs.capabilities_json, "main-desktop") != null);
     try std.testing.expect(std.mem.indexOf(u8, outputs.permissions_json, "fs.readWorkspace") != null);
 }

@@ -28,6 +28,7 @@
       "required": ["frontendDist"],
       "properties": {
         "frontendDist": { "type": "string" },
+        "hostBinary": { "type": "string" },
         "devUrl": { "type": "string" },
         "beforeDevCommand": { "type": "string" },
         "beforeBuildCommand": { "type": "string" }

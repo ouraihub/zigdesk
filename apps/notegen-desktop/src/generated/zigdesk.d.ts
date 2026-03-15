@@ -3,6 +3,7 @@ export type ZigdeskPlatform = 'windows' | 'macos' | 'linux'
 
 export interface ZigdeskBuildConfig {
   frontendDist: string
+  hostBinary?: string
   devUrl?: string
   beforeDevCommand?: string
   beforeBuildCommand?: string
