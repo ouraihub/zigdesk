@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- 当前已推进到：**D6 + Search UI 完成，notegen 启动日志已接入 foundation logger，P2 首批未保存草稿保护已补上**
+- 当前已推进到：**D6 + Search UI 完成，notegen 启动日志已接入 foundation logger，P2 已补未保存草稿保护与目录分组列表首刀**
 - 当前正在做：**无进行中的 notegen 原型任务；当前状态可直接继续产品化增强**
 - 当前尚未开始：**更细交互 polish / updater metadata 等更完整 bundler 产品化**
 
@@ -231,14 +231,16 @@
 ### F3 bundler host artifact
 
 - `zigdesk bundle` 已不再对 notegen 一律写 `app-host-placeholder.txt`
-- 当前已接上的 repo-integrated host artifact：
-  - `apps/notegen-desktop` -> `zig-out/bin/notegen-desktop-prototype.exe`
+- 当前已接上的 host artifact 来源：
+  - manifest `build.hostBinary`（相对 `project_dir` 解析）
+  - 兼容 fallback：`apps/notegen-desktop` -> `zig-out/bin/notegen-desktop-prototype.exe`
 - 当前语义：
-  - 若已知项目的宿主产物存在，则复制真实二进制进 `bundle/bin/`
-  - 若产物不存在，仍回退 placeholder
+  - 若 manifest 显式声明 `build.hostBinary`，则优先使用它
+  - 若该字段未声明，则保留 notegen 的旧 fallback
+  - 若最终选中的宿主产物不存在，仍回退 placeholder
 - 当前仍未完成：
   - updater metadata 仍是 placeholder
-  - host artifact 复制尚未抽象成通用项目能力
+  - host artifact 仍只是“静态路径声明 + 兼容 fallback”，还没有更完整的项目产物交接约定
 
 ### P2 unsaved-draft protection
 
@@ -257,25 +259,41 @@
   - 若用户取消，则保留当前草稿
   - 删除笔记确认也会在有脏草稿时明确提示未保存内容会一起丢失
 
+### P2 grouped note tree + refresh summary
+
+- 笔记列表已不再只是单纯平铺卡片，而是按父目录分组显示
+- 当前已补：
+  - root 级笔记分组（`Workspace root`）
+  - 嵌套目录分组（例如 `notes/`、`archive/2026/`）
+  - 最小刷新摘要：笔记数、目录数、最后刷新时间
+- 当前语义：
+  - 仍然复用现有 `notes.list` 返回的 `NoteSummary[]`
+  - 不引入新的后端 API
+  - 保持现有 `selectedNotePath` 选中语义与打开逻辑
+- 当前边界：
+  - 这还不是可折叠/可拖拽的完整文件树
+  - 当前只是把列表推进到更接近文件树浏览的分组层级
+
 ---
 
-## 当前建议下一步：P2 继续打磨文件树/刷新体验 / F3 updater 与更通用 bundler 产品化
+## 当前建议下一步：P2 继续打磨文件树/刷新体验 / F3 updater 与更完整 bundler 产品化
 
 ### 推荐目标
 
 优先继续：
 
-- 更稳的文件树 / 刷新策略
-- bundler 中 updater placeholder 的进一步产品化替换
-- host artifact 复制从已知 repo 项目推广为更通用约定
+ - 文件树继续细化（折叠、排序、更多层级交互如有必要）
+ - 刷新策略继续细化（显式 stale/同步提示等）
+ - bundler 中 updater placeholder 的进一步产品化替换
+ - `build.hostBinary` 之上更完整的 host artifact 交接约定（多平台/sidecar/输出约束）
 
 原因：
 
 - 后端命令面已具备 `workspace + notes + settings + search`
 - D2-D4 已形成最小可用闭环，继续做应优先补“用户还能实际点击什么”
 - `zigdesk dev` 已能为 notegen 原型生成 host helper，host-run 缺口已从“纯 pending”推进到“可直接执行的 repo helper”
-- bundler 已能为 notegen bundle 带上真实宿主二进制，剩下的是 updater 与通用化能力
-- 当前最容易误伤用户内容的“未保存草稿直接丢失”路径已经补上，下一步更适合继续做列表/刷新层面的交互细化
+- bundler 已能优先读取 manifest `build.hostBinary`，并兼容 notegen 的旧宿主路径；剩下的是 updater 与更完整的 artifact 约定
+- 当前最容易误伤用户内容的“未保存草稿直接丢失”路径已经补上，目录分组列表和刷新摘要也已补首刀，下一步更适合继续做文件树细节或回到 bundler 通用化
 
 > 当前环境下，下一步更适合继续补产品交互面，而不是再回头横向扩一层新的后端能力。
 
