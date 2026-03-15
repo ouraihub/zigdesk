@@ -21,9 +21,7 @@
 | `resources/` | source 存在则复制，否则写 `.keep` | `bundle.zig` lines 59, 84-104 | **半真实 / 允许 placeholder** |
 | `sidecars/` | source 存在则复制，否则写 `.keep` | `bundle.zig` lines 60, 84-104 | **半真实 / 允许 placeholder** |
 | `bin/<host-binary>` | 若 manifest 显式声明 `build.hostBinary` 且文件存在，则复制真实二进制；否则回退到兼容路径或 placeholder | `bundle.zig` host artifact sync + `bundle_cmd.zig` manifest-first host artifact resolution | **半真实 / 已开始替换** |
-| `updater.json.url` | `https://example.com/download/app.zip` | `bundle.zig` line 68 | **placeholder** |
-| `updater.json.signature` | `placeholder-signature` | `bundle.zig` line 69 | **placeholder** |
-| `updater.json.checksum` | `placeholder-checksum` | `bundle.zig` line 70 | **placeholder** |
+| `updater.json.url/signature/checksum` | 优先读取 manifest `bundle.updater.*`；未声明时逐字段回退 placeholder | `bundle.zig` updater fallback + `bundle_cmd.zig` manifest plumbing | **半真实 / 已开始替换** |
 
 ## 结论
 
@@ -32,7 +30,7 @@
 当前仍剩两个关键缺口，但严重程度已经不同：
 
 1. **宿主二进制打包已从“纯 placeholder”推进到“manifest 可声明 + notegen 兼容 fallback”，但还没有完整产品化**
-2. **updater metadata 仍是示意字段，不可用于真实更新链路**
+2. **updater metadata 已从硬编码占位推进到 manifest 可声明，但仍不构成真实更新链路**
 
 ## 替换计划
 
@@ -65,21 +63,40 @@
 
 当前建议：**继续保守推进**，不要把“已知项目可复制真实宿主”夸大成“通用打包链已经完成”。
 
-### 2. updater metadata placeholder → 真实更新描述
+### 2. updater metadata placeholder → manifest-driven updater metadata
+
+当前已落一小步：
+
+- 项目现在可以在 `zigdesk.json` 中显式声明：
+
+```json
+{
+  "bundle": {
+    "updater": {
+      "url": "https://downloads.example.com/app.zip",
+      "signature": "release-signature",
+      "checksum": "release-checksum"
+    }
+  }
+}
+```
+
+- `zigdesk bundle` 会逐字段读取 `bundle.updater.url/signature/checksum`
+- 若某个字段未声明，则仅该字段回退到当前 placeholder
 
 后续替换方向：
 
-- 引入真实下载地址
+- 引入真实 release metadata 来源，而不是手填 manifest
 - 引入真实 checksum / signature 生成流程
-- 明确 updater notes/versioning 来源
+- 明确 updater notes/versioning 与发布产物的绑定方式
 
-当前建议：**延期**。这不是 P1 MVP 的阻塞项，也不应在本阶段伪实现。
+当前建议：**继续保守推进**。这一步解决的是“别再硬编码 placeholder 字符串”，不是“更新系统已经可用”。
 
 ## 当前阶段建议
 
 当前对 bundler 最合理的理解是：
 
-> `zigdesk bundle` 已能优先使用 manifest 里的 `build.hostBinary`，并继续兼容 notegen 这类已知 repo 项目的宿主产物复制；但 updater 仍是 placeholder，而且宿主产物描述还没有完整产品化。
+> `zigdesk bundle` 已能优先使用 manifest 里的 `build.hostBinary`，updater 也已支持读取 manifest `bundle.updater`；但 updater 仍不是发布系统，宿主产物与更新元数据也都还没有完整产品化。
 
 因此，当前阶段应该：
 

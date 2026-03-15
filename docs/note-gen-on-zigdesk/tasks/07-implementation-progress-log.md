@@ -6,7 +6,7 @@
 
 - 当前已推进到：**D6 + Search UI 完成，notegen 启动日志已接入 foundation logger，P2 已补未保存草稿保护与目录分组列表首刀**
 - 当前正在做：**无进行中的 notegen 原型任务；当前状态可直接继续产品化增强**
-- 当前尚未开始：**更细交互 polish / updater metadata 等更完整 bundler 产品化**
+- 当前尚未开始：**更细交互 polish / 更完整 bundler 产品化**
 
 ---
 
@@ -239,8 +239,23 @@
   - 若该字段未声明，则保留 notegen 的旧 fallback
   - 若最终选中的宿主产物不存在，仍回退 placeholder
 - 当前仍未完成：
-  - updater metadata 仍是 placeholder
+  - updater metadata 仍只是 manifest 可声明，不是真实更新系统
   - host artifact 仍只是“静态路径声明 + 兼容 fallback”，还没有更完整的项目产物交接约定
+
+### F3 updater metadata
+
+- `zigdesk bundle` 已不再把 updater metadata 完全硬编码死在 bundler 内部
+- 当前已接上的 updater metadata 来源：
+  - manifest `bundle.updater.url`
+  - manifest `bundle.updater.signature`
+  - manifest `bundle.updater.checksum`
+- 当前语义：
+  - 若 manifest 显式声明对应字段，则优先使用它
+  - 若字段缺失，则仅该字段回退到 placeholder
+  - `version/platform/arch/notes` 仍维持现有 bundler 生成语义
+- 当前仍未完成：
+  - 这还不是 release pipeline，也没有真实签名/校验生成流程
+  - updater metadata 仍未与真实发布产物绑定
 
 ### P2 unsaved-draft protection
 
@@ -276,7 +291,7 @@
 
 ---
 
-## 当前建议下一步：P2 继续打磨文件树/刷新体验 / F3 updater 与更完整 bundler 产品化
+## 当前建议下一步：P2 继续打磨文件树/刷新体验 / F3 更完整 bundler 产品化
 
 ### 推荐目标
 
@@ -284,7 +299,7 @@
 
  - 文件树继续细化（折叠、排序、更多层级交互如有必要）
  - 刷新策略继续细化（显式 stale/同步提示等）
- - bundler 中 updater placeholder 的进一步产品化替换
+ - updater metadata 从 manifest 声明推进到真实 release metadata 来源
  - `build.hostBinary` 之上更完整的 host artifact 交接约定（多平台/sidecar/输出约束）
 
 原因：
@@ -292,7 +307,7 @@
 - 后端命令面已具备 `workspace + notes + settings + search`
 - D2-D4 已形成最小可用闭环，继续做应优先补“用户还能实际点击什么”
 - `zigdesk dev` 已能为 notegen 原型生成 host helper，host-run 缺口已从“纯 pending”推进到“可直接执行的 repo helper”
-- bundler 已能优先读取 manifest `build.hostBinary`，并兼容 notegen 的旧宿主路径；剩下的是 updater 与更完整的 artifact 约定
+- bundler 已能优先读取 manifest `build.hostBinary`，updater 也已支持 manifest `bundle.updater`；剩下的是真实 release metadata 与更完整的 artifact 约定
 - 当前最容易误伤用户内容的“未保存草稿直接丢失”路径已经补上，目录分组列表和刷新摘要也已补首刀，下一步更适合继续做文件树细节或回到 bundler 通用化
 
 > 当前环境下，下一步更适合继续补产品交互面，而不是再回头横向扩一层新的后端能力。
