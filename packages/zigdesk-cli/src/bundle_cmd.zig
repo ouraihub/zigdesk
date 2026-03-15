@@ -46,6 +46,17 @@ pub fn runBundle(allocator: std.mem.Allocator, project_dir: []const u8, writer: 
         .resources_source_dir = if (project.dirExists(resources_source_dir)) resources_source_dir else null,
         .sidecars_source_dir = if (project.dirExists(sidecars_source_dir)) sidecars_source_dir else null,
         .host_artifact_source_path = host_artifact_source_path,
+        .updater = if (loaded.resolved_manifest.value.bundle) |bundle|
+            if (bundle.updater) |updater|
+                .{
+                    .url = updater.url,
+                    .signature = updater.signature,
+                    .checksum = updater.checksum,
+                }
+            else
+                .{}
+        else
+            .{},
     });
     defer bundle_report.deinit();
 
@@ -165,6 +176,48 @@ test "bundle produces minimal app directory layout" {
     try std.testing.expect(project.fileExists(manifest_file));
     try std.testing.expect(project.fileExists(host_placeholder));
     try std.testing.expect(project.fileExists(frontend_file));
+}
+
+test "bundle command applies manifest updater metadata with per-field fallback" {
+    var tmp_dir = std.testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+    try tmp_dir.dir.makeDir("sample");
+    try tmp_dir.dir.makePath("sample/dist");
+
+    try tmp_dir.dir.writeFile(.{ .sub_path = "sample/dist/index.html", .data = "<div>hello</div>" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "sample/zigdesk.json", .data =
+        \\{
+        \\  "productName": "MyApp",
+        \\  "identifier": "com.example.myapp",
+        \\  "version": "0.1.0",
+        \\  "build": { "frontendDist": "dist" },
+        \\  "app": {
+        \\    "windows": [{ "label": "main", "title": "Main" }]
+        \\  },
+        \\  "bundle": {
+        \\    "updater": {
+        \\      "signature": "manifest-signature"
+        \\    }
+        \\  }
+        \\}
+    });
+
+    const root = try tmp_dir.dir.realpathAlloc(std.testing.allocator, "sample");
+    defer std.testing.allocator.free(root);
+
+    var output: std.ArrayListUnmanaged(u8) = .empty;
+    defer output.deinit(std.testing.allocator);
+    var report = try runBundle(std.testing.allocator, root, output.writer(std.testing.allocator));
+    defer report.deinit();
+
+    const updater_file = try project.joinProjectPath(std.testing.allocator, report.bundle_dir, &.{"updater.json"});
+    defer std.testing.allocator.free(updater_file);
+    const updater_json = try project.readFileAlloc(std.testing.allocator, updater_file, 16 * 1024);
+    defer std.testing.allocator.free(updater_json);
+
+    try std.testing.expect(std.mem.indexOf(u8, updater_json, "\"signature\":\"manifest-signature\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, updater_json, "\"url\":\"https://example.com/download/app.zip\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, updater_json, "\"checksum\":\"placeholder-checksum\"") != null);
 }
 
 test "bundle command resolves known notegen host artifact path" {
