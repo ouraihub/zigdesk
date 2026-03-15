@@ -19,6 +19,7 @@ pub fn runBundle(allocator: std.mem.Allocator, project_dir: []const u8, writer: 
 
     var loaded = try project.loadProject(allocator, project_dir);
     defer loaded.deinit();
+    const platform = loaded.resolved_manifest.platform orelse project.currentPlatform();
 
     const bundle_dir = try project.joinProjectPath(allocator, project_dir, &.{ "target", "zigdesk", "bundle", "app" });
     errdefer allocator.free(bundle_dir);
@@ -27,7 +28,12 @@ pub fn runBundle(allocator: std.mem.Allocator, project_dir: []const u8, writer: 
     defer allocator.free(resources_source_dir);
     const sidecars_source_dir = try project.joinProjectPath(allocator, project_dir, &.{"sidecars"});
     defer allocator.free(sidecars_source_dir);
-    const host_artifact_source_path = try resolveKnownHostArtifact(allocator, project_dir, loaded.resolved_manifest.platform orelse project.currentPlatform());
+    const host_artifact_source_path = try resolveHostArtifactSourcePath(
+        allocator,
+        project_dir,
+        loaded.resolved_manifest.value.build.hostBinary,
+        platform,
+    );
     defer if (host_artifact_source_path) |value| allocator.free(value);
 
     var bundle_report = try bundler.bundleDir(.{
@@ -35,7 +41,7 @@ pub fn runBundle(allocator: std.mem.Allocator, project_dir: []const u8, writer: 
         .build_dir = build_report.build_dir,
         .bundle_dir = bundle_dir,
         .version = loaded.resolved_manifest.value.version,
-        .platform = (loaded.resolved_manifest.platform orelse project.currentPlatform()).asText(),
+        .platform = platform.asText(),
         .arch = @tagName(@import("builtin").cpu.arch),
         .resources_source_dir = if (project.dirExists(resources_source_dir)) resources_source_dir else null,
         .sidecars_source_dir = if (project.dirExists(sidecars_source_dir)) sidecars_source_dir else null,
@@ -53,6 +59,25 @@ pub fn runBundle(allocator: std.mem.Allocator, project_dir: []const u8, writer: 
     }
 
     return .{ .allocator = allocator, .bundle_dir = bundle_dir };
+}
+
+fn resolveHostArtifactSourcePath(
+    allocator: std.mem.Allocator,
+    project_dir: []const u8,
+    manifest_host_binary: ?[]const u8,
+    platform: project.Platform,
+) !?[]u8 {
+    if (manifest_host_binary) |manifest_path| {
+        return try resolveManifestHostBinaryPath(allocator, project_dir, manifest_path);
+    }
+    return resolveKnownHostArtifact(allocator, project_dir, platform);
+}
+
+fn resolveManifestHostBinaryPath(allocator: std.mem.Allocator, project_dir: []const u8, manifest_path: []const u8) ![]u8 {
+    if (std.fs.path.isAbsolute(manifest_path)) {
+        return allocator.dupe(u8, manifest_path);
+    }
+    return project.joinProjectPath(allocator, project_dir, &.{manifest_path});
 }
 
 fn resolveKnownHostArtifact(allocator: std.mem.Allocator, project_dir: []const u8, platform: project.Platform) !?[]u8 {
@@ -154,10 +179,51 @@ test "bundle command resolves known notegen host artifact path" {
     const project_root = try tmp_dir.dir.realpathAlloc(std.testing.allocator, "apps/notegen-desktop");
     defer std.testing.allocator.free(project_root);
 
-    const host_artifact = try resolveKnownHostArtifact(std.testing.allocator, project_root, .windows);
+    const host_artifact = try resolveHostArtifactSourcePath(std.testing.allocator, project_root, null, .windows);
     defer if (host_artifact) |value| std.testing.allocator.free(value);
 
     try std.testing.expect(host_artifact != null);
     try std.testing.expect(project.fileExists(host_artifact.?));
     try std.testing.expect(std.mem.endsWith(u8, host_artifact.?, "zig-out\\bin\\notegen-desktop-prototype.exe"));
+}
+
+test "bundle command resolves manifest host binary relative to project dir" {
+    var tmp_dir = std.testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+
+    try tmp_dir.dir.makePath("apps/notegen-desktop");
+    const project_root = try tmp_dir.dir.realpathAlloc(std.testing.allocator, "apps/notegen-desktop");
+    defer std.testing.allocator.free(project_root);
+
+    const host_artifact = try resolveHostArtifactSourcePath(std.testing.allocator, project_root, "dist/custom-host.exe", .windows);
+    defer if (host_artifact) |value| std.testing.allocator.free(value);
+
+    const expected = try project.joinProjectPath(std.testing.allocator, project_root, &.{"dist/custom-host.exe"});
+    defer std.testing.allocator.free(expected);
+
+    try std.testing.expect(host_artifact != null);
+    try std.testing.expectEqualStrings(expected, host_artifact.?);
+}
+
+test "bundle command does not fallback when manifest host binary is missing" {
+    var tmp_dir = std.testing.tmpDir(.{});
+    defer tmp_dir.cleanup();
+
+    try tmp_dir.dir.makePath("apps/notegen-desktop");
+    try tmp_dir.dir.makePath("zig-out/bin");
+    try tmp_dir.dir.writeFile(.{ .sub_path = "build.zig", .data = "pub fn build(_: *anyopaque) void {}\n" });
+    try tmp_dir.dir.writeFile(.{ .sub_path = "zig-out/bin/notegen-desktop-prototype.exe", .data = "binary" });
+
+    const project_root = try tmp_dir.dir.realpathAlloc(std.testing.allocator, "apps/notegen-desktop");
+    defer std.testing.allocator.free(project_root);
+
+    const host_artifact = try resolveHostArtifactSourcePath(std.testing.allocator, project_root, "dist/missing-host.exe", .windows);
+    defer if (host_artifact) |value| std.testing.allocator.free(value);
+
+    const expected = try project.joinProjectPath(std.testing.allocator, project_root, &.{"dist/missing-host.exe"});
+    defer std.testing.allocator.free(expected);
+
+    try std.testing.expect(host_artifact != null);
+    try std.testing.expectEqualStrings(expected, host_artifact.?);
+    try std.testing.expect(!project.fileExists(host_artifact.?));
 }
