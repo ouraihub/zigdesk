@@ -29,9 +29,16 @@ export interface ZigdeskAppConfig {
   security?: ZigdeskSecurityConfig
 }
 
+export interface ZigdeskBundleUpdaterConfig {
+  url?: string
+  signature?: string
+  checksum?: string
+}
+
 export interface ZigdeskBundleConfig {
   active?: boolean
   targets?: string[]
+  updater?: ZigdeskBundleUpdaterConfig
 }
 
 export interface ZigdeskManifest {

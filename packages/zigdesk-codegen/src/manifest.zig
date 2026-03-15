@@ -61,14 +61,28 @@ pub const AppPatch = struct {
     security: ?SecurityPatch = null,
 };
 
+pub const BundleUpdaterConfig = struct {
+    url: ?[]const u8 = null,
+    signature: ?[]const u8 = null,
+    checksum: ?[]const u8 = null,
+};
+
+pub const BundleUpdaterPatch = struct {
+    url: ?[]const u8 = null,
+    signature: ?[]const u8 = null,
+    checksum: ?[]const u8 = null,
+};
+
 pub const BundleConfig = struct {
     active: bool = false,
     targets: []const []const u8 = &.{},
+    updater: ?BundleUpdaterConfig = null,
 };
 
 pub const BundlePatch = struct {
     active: ?bool = null,
     targets: ?[]const []const u8 = null,
+    updater: ?BundleUpdaterPatch = null,
 };
 
 pub const Manifest = struct {
@@ -169,6 +183,20 @@ fn mergeBundleConfig(base: ?BundleConfig, patch: ?BundlePatch) ?BundleConfig {
         return .{
             .active = value.active orelse current.active,
             .targets = value.targets orelse current.targets,
+            .updater = mergeBundleUpdaterConfig(current.updater, value.updater),
+        };
+    }
+
+    return base;
+}
+
+fn mergeBundleUpdaterConfig(base: ?BundleUpdaterConfig, patch: ?BundleUpdaterPatch) ?BundleUpdaterConfig {
+    if (patch) |value| {
+        const current = base orelse BundleUpdaterConfig{};
+        return .{
+            .url = if (value.url) |url| url else current.url,
+            .signature = if (value.signature) |signature| signature else current.signature,
+            .checksum = if (value.checksum) |checksum| checksum else current.checksum,
         };
     }
 
@@ -215,7 +243,12 @@ test "manifest parses main configuration into stable model" {
         \\  },
         \\  "bundle": {
         \\    "active": true,
-        \\    "targets": ["dir"]
+        \\    "targets": ["dir"],
+        \\    "updater": {
+        \\      "url": "https://downloads.example.com/MyApp.zip",
+        \\      "signature": "manifest-signature",
+        \\      "checksum": "manifest-checksum"
+        \\    }
         \\  }
         \\}
     ;
@@ -232,6 +265,10 @@ test "manifest parses main configuration into stable model" {
     try std.testing.expect(parsed.value.plugins != null);
     try std.testing.expect(parsed.value.bundle != null);
     try std.testing.expect(parsed.value.bundle.?.active);
+    try std.testing.expect(parsed.value.bundle.?.updater != null);
+    try std.testing.expectEqualStrings("https://downloads.example.com/MyApp.zip", parsed.value.bundle.?.updater.?.url.?);
+    try std.testing.expectEqualStrings("manifest-signature", parsed.value.bundle.?.updater.?.signature.?);
+    try std.testing.expectEqualStrings("manifest-checksum", parsed.value.bundle.?.updater.?.checksum.?);
 }
 
 test "manifest patch parses override fields" {
@@ -252,7 +289,10 @@ test "manifest patch parses override fields" {
         \\    ]
         \\  },
         \\  "bundle": {
-        \\    "targets": ["dir", "msi"]
+        \\    "targets": ["dir", "msi"],
+        \\    "updater": {
+        \\      "signature": "patch-signature"
+        \\    }
         \\  }
         \\}
     ;
@@ -267,6 +307,8 @@ test "manifest patch parses override fields" {
     try std.testing.expectEqual(@as(usize, 1), parsed.value.app.?.windows.?.len);
     try std.testing.expect(parsed.value.bundle != null);
     try std.testing.expectEqual(@as(usize, 2), parsed.value.bundle.?.targets.?.len);
+    try std.testing.expect(parsed.value.bundle.?.updater != null);
+    try std.testing.expectEqualStrings("patch-signature", parsed.value.bundle.?.updater.?.signature.?);
 }
 
 test "merge manifest applies platform override semantics" {
@@ -291,6 +333,11 @@ test "merge manifest applies platform override semantics" {
         .bundle = .{
             .active = true,
             .targets = &.{"dir"},
+            .updater = .{
+                .url = "https://downloads.example.com/base.zip",
+                .signature = "base-signature",
+                .checksum = "base-checksum",
+            },
         },
     };
 
@@ -304,6 +351,9 @@ test "merge manifest applies platform override semantics" {
         },
         .bundle = .{
             .targets = &.{ "dir", "msi" },
+            .updater = .{
+                .signature = "patch-signature",
+            },
         },
     };
 
@@ -315,6 +365,10 @@ test "merge manifest applies platform override semantics" {
     try std.testing.expectEqualStrings("MyApp Windows", merged.app.windows[0].title);
     try std.testing.expectEqual(@as(usize, 2), merged.bundle.?.targets.len);
     try std.testing.expect(merged.bundle.?.active);
+    try std.testing.expect(merged.bundle.?.updater != null);
+    try std.testing.expectEqualStrings("https://downloads.example.com/base.zip", merged.bundle.?.updater.?.url.?);
+    try std.testing.expectEqualStrings("patch-signature", merged.bundle.?.updater.?.signature.?);
+    try std.testing.expectEqualStrings("base-checksum", merged.bundle.?.updater.?.checksum.?);
 }
 
 test "resolve manifest records source platform" {
