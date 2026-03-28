@@ -228,6 +228,7 @@ fn writeBuildJson(writer: anytype, build: manifest_model.BuildConfig) !void {
     try writer.writeByte('{');
     var first = true;
     try writeStringField(writer, &first, "frontendDist", build.frontendDist);
+    if (build.hostBinary) |path| try writeStringField(writer, &first, "hostBinary", path);
     if (build.devUrl) |dev_url| try writeStringField(writer, &first, "devUrl", dev_url);
     if (build.beforeDevCommand) |command| try writeStringField(writer, &first, "beforeDevCommand", command);
     if (build.beforeBuildCommand) |command| try writeStringField(writer, &first, "beforeBuildCommand", command);
@@ -280,6 +281,19 @@ fn writeBundleJson(writer: anytype, bundle: manifest_model.BundleConfig) !void {
     try writeBoolField(writer, &first, "active", bundle.active);
     try beginObjectField(writer, &first, "targets");
     try writeStringArray(writer, bundle.targets);
+    if (bundle.updater) |updater| {
+        try beginObjectField(writer, &first, "updater");
+        try writeBundleUpdaterJson(writer, updater);
+    }
+    try writer.writeByte('}');
+}
+
+fn writeBundleUpdaterJson(writer: anytype, updater: manifest_model.BundleUpdaterConfig) !void {
+    try writer.writeByte('{');
+    var first = true;
+    if (updater.url) |url| try writeStringField(writer, &first, "url", url);
+    if (updater.signature) |signature| try writeStringField(writer, &first, "signature", signature);
+    if (updater.checksum) |checksum| try writeStringField(writer, &first, "checksum", checksum);
     try writer.writeByte('}');
 }
 
@@ -466,7 +480,7 @@ test "resolved outputs include manifest capabilities and permissions" {
         .productName = "MyApp",
         .identifier = "com.example.myapp",
         .version = "0.1.0",
-        .build = .{ .frontendDist = "./dist" },
+        .build = .{ .frontendDist = "./dist", .hostBinary = "zig-out/bin/my-app-host" },
         .app = .{
             .windows = &.{.{ .label = "main", .title = "MyApp" }},
             .security = .{ .capabilities = &.{"main-desktop"} },
@@ -499,8 +513,46 @@ test "resolved outputs include manifest capabilities and permissions" {
 
     try std.testing.expect(outputs.isOk());
     try std.testing.expect(std.mem.indexOf(u8, outputs.manifest_json, "\"platform\":\"windows\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, outputs.manifest_json, "\"hostBinary\":\"zig-out/bin/my-app-host\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, outputs.capabilities_json, "main-desktop") != null);
     try std.testing.expect(std.mem.indexOf(u8, outputs.permissions_json, "fs.readWorkspace") != null);
+}
+
+test "resolved outputs render bundle updater metadata when present" {
+    const manifest = manifest_model.Manifest{
+        .productName = "MyApp",
+        .identifier = "com.example.myapp",
+        .version = "0.1.0",
+        .build = .{ .frontendDist = "./dist" },
+        .app = .{
+            .windows = &.{.{ .label = "main", .title = "MyApp" }},
+        },
+        .bundle = .{
+            .active = true,
+            .targets = &.{"dir"},
+            .updater = .{
+                .url = "https://downloads.example.com/MyApp.zip",
+                .signature = "manifest-signature",
+            },
+        },
+    };
+
+    var loaded_capabilities = security_model.LoadedCapabilities.init(std.testing.allocator);
+    defer loaded_capabilities.deinit();
+    var loaded_permissions = security_model.LoadedPermissions.init(std.testing.allocator);
+    defer loaded_permissions.deinit();
+
+    var outputs = try generateResolvedOutputs(std.testing.allocator, .{
+        .value = manifest,
+        .platform = .windows,
+    }, &loaded_capabilities, &loaded_permissions);
+    defer outputs.deinit();
+
+    try std.testing.expect(outputs.isOk());
+    try std.testing.expect(std.mem.indexOf(u8, outputs.manifest_json, "\"updater\":{") != null);
+    try std.testing.expect(std.mem.indexOf(u8, outputs.manifest_json, "\"url\":\"https://downloads.example.com/MyApp.zip\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, outputs.manifest_json, "\"signature\":\"manifest-signature\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, outputs.manifest_json, "\"checksum\"") == null);
 }
 
 test "resolved output validation reports missing references" {

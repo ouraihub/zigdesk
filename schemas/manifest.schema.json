@@ -28,6 +28,7 @@
       "required": ["frontendDist"],
       "properties": {
         "frontendDist": { "type": "string" },
+        "hostBinary": { "type": "string" },
         "devUrl": { "type": "string" },
         "beforeDevCommand": { "type": "string" },
         "beforeBuildCommand": { "type": "string" }
@@ -79,6 +80,15 @@
         "targets": {
           "type": "array",
           "items": { "type": "string" }
+        },
+        "updater": {
+          "type": "object",
+          "properties": {
+            "url": { "type": "string" },
+            "signature": { "type": "string" },
+            "checksum": { "type": "string" }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

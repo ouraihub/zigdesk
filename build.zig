@@ -268,9 +268,11 @@ pub fn build(b: *std.Build) void {
         }),
     });
     notegen_desktop_prototype_exe.root_module.addImport("zigdesk-core", core_mod);
+    notegen_desktop_prototype_exe.root_module.addImport("zigdesk-foundation", foundation_mod);
     notegen_desktop_prototype_exe.root_module.addImport("zigdesk-codegen", codegen_mod);
     notegen_desktop_prototype_exe.root_module.addImport("zigdesk-runtime-native", runtime_native_mod);
     notegen_desktop_prototype_exe.root_module.addImport("zigdesk-plugins", plugins_mod);
+    b.installArtifact(notegen_desktop_prototype_exe);
     const run_notegen_desktop_prototype = b.addRunArtifact(notegen_desktop_prototype_exe);
 
     const notegen_desktop_prototype_step = b.step("run-notegen-desktop-prototype", "Run standalone notegen desktop prototype");
@@ -284,6 +286,7 @@ pub fn build(b: *std.Build) void {
         }),
     });
     notegen_desktop_tests.root_module.addImport("zigdesk-core", core_mod);
+    notegen_desktop_tests.root_module.addImport("zigdesk-foundation", foundation_mod);
     notegen_desktop_tests.root_module.addImport("zigdesk-codegen", codegen_mod);
     notegen_desktop_tests.root_module.addImport("zigdesk-runtime-native", runtime_native_mod);
     notegen_desktop_tests.root_module.addImport("zigdesk-plugins", plugins_mod);

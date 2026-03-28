@@ -9,6 +9,7 @@ pub fn generateTypeDefinitions(allocator: std.mem.Allocator) ![]u8 {
         "export type ZigdeskPlatform = 'windows' | 'macos' | 'linux'\n\n" ++
         "export interface ZigdeskBuildConfig {\n" ++
         "  frontendDist: string\n" ++
+        "  hostBinary?: string\n" ++
         "  devUrl?: string\n" ++
         "  beforeDevCommand?: string\n" ++
         "  beforeBuildCommand?: string\n" ++
@@ -30,9 +31,15 @@ pub fn generateTypeDefinitions(allocator: std.mem.Allocator) ![]u8 {
         "  windows: ZigdeskWindowConfig[]\n" ++
         "  security?: ZigdeskSecurityConfig\n" ++
         "}\n\n" ++
+        "export interface ZigdeskBundleUpdaterConfig {\n" ++
+        "  url?: string\n" ++
+        "  signature?: string\n" ++
+        "  checksum?: string\n" ++
+        "}\n\n" ++
         "export interface ZigdeskBundleConfig {\n" ++
         "  active?: boolean\n" ++
         "  targets?: string[]\n" ++
+        "  updater?: ZigdeskBundleUpdaterConfig\n" ++
         "}\n\n" ++
         "export interface ZigdeskManifest {\n" ++
         "  productName: string\n" ++
@@ -114,6 +121,9 @@ test "typescript generator emits core manifest and security types" {
     try std.testing.expect(std.mem.indexOf(u8, contents, "export interface ZigdeskManifest") != null);
     try std.testing.expect(std.mem.indexOf(u8, contents, "export interface ZigdeskPermission") != null);
     try std.testing.expect(std.mem.indexOf(u8, contents, "export interface ZigdeskResolvedManifest") != null);
+    try std.testing.expect(std.mem.indexOf(u8, contents, "hostBinary?: string") != null);
+    try std.testing.expect(std.mem.indexOf(u8, contents, "export interface ZigdeskBundleUpdaterConfig") != null);
+    try std.testing.expect(std.mem.indexOf(u8, contents, "updater?: ZigdeskBundleUpdaterConfig") != null);
 }
 
 test "typescript generator writes output file" {

@@ -16,6 +16,7 @@ pub const Platform = enum {
 
 pub const BuildConfig = struct {
     frontendDist: []const u8,
+    hostBinary: ?[]const u8 = null,
     devUrl: ?[]const u8 = null,
     beforeDevCommand: ?[]const u8 = null,
     beforeBuildCommand: ?[]const u8 = null,
@@ -23,6 +24,7 @@ pub const BuildConfig = struct {
 
 pub const BuildPatch = struct {
     frontendDist: ?[]const u8 = null,
+    hostBinary: ?[]const u8 = null,
     devUrl: ?[]const u8 = null,
     beforeDevCommand: ?[]const u8 = null,
     beforeBuildCommand: ?[]const u8 = null,
@@ -59,14 +61,28 @@ pub const AppPatch = struct {
     security: ?SecurityPatch = null,
 };
 
+pub const BundleUpdaterConfig = struct {
+    url: ?[]const u8 = null,
+    signature: ?[]const u8 = null,
+    checksum: ?[]const u8 = null,
+};
+
+pub const BundleUpdaterPatch = struct {
+    url: ?[]const u8 = null,
+    signature: ?[]const u8 = null,
+    checksum: ?[]const u8 = null,
+};
+
 pub const BundleConfig = struct {
     active: bool = false,
     targets: []const []const u8 = &.{},
+    updater: ?BundleUpdaterConfig = null,
 };
 
 pub const BundlePatch = struct {
     active: ?bool = null,
     targets: ?[]const []const u8 = null,
+    updater: ?BundleUpdaterPatch = null,
 };
 
 pub const Manifest = struct {
@@ -128,6 +144,7 @@ fn mergeBuildConfig(base: BuildConfig, patch: ?BuildPatch) BuildConfig {
     if (patch) |value| {
         return .{
             .frontendDist = value.frontendDist orelse base.frontendDist,
+            .hostBinary = if (value.hostBinary) |path| path else base.hostBinary,
             .devUrl = if (value.devUrl) |dev_url| dev_url else base.devUrl,
             .beforeDevCommand = if (value.beforeDevCommand) |command| command else base.beforeDevCommand,
             .beforeBuildCommand = if (value.beforeBuildCommand) |command| command else base.beforeBuildCommand,
@@ -166,6 +183,20 @@ fn mergeBundleConfig(base: ?BundleConfig, patch: ?BundlePatch) ?BundleConfig {
         return .{
             .active = value.active orelse current.active,
             .targets = value.targets orelse current.targets,
+            .updater = mergeBundleUpdaterConfig(current.updater, value.updater),
+        };
+    }
+
+    return base;
+}
+
+fn mergeBundleUpdaterConfig(base: ?BundleUpdaterConfig, patch: ?BundleUpdaterPatch) ?BundleUpdaterConfig {
+    if (patch) |value| {
+        const current = base orelse BundleUpdaterConfig{};
+        return .{
+            .url = if (value.url) |url| url else current.url,
+            .signature = if (value.signature) |signature| signature else current.signature,
+            .checksum = if (value.checksum) |checksum| checksum else current.checksum,
         };
     }
 
@@ -180,6 +211,7 @@ test "manifest parses main configuration into stable model" {
         \\  "version": "0.1.0",
         \\  "build": {
         \\    "frontendDist": "./dist",
+        \\    "hostBinary": "zig-out/bin/my-app-host",
         \\    "devUrl": "http://localhost:5173",
         \\    "beforeDevCommand": "pnpm dev",
         \\    "beforeBuildCommand": "pnpm build"
@@ -211,7 +243,12 @@ test "manifest parses main configuration into stable model" {
         \\  },
         \\  "bundle": {
         \\    "active": true,
-        \\    "targets": ["dir"]
+        \\    "targets": ["dir"],
+        \\    "updater": {
+        \\      "url": "https://downloads.example.com/MyApp.zip",
+        \\      "signature": "manifest-signature",
+        \\      "checksum": "manifest-checksum"
+        \\    }
         \\  }
         \\}
     ;
@@ -222,18 +259,24 @@ test "manifest parses main configuration into stable model" {
     try std.testing.expectEqualStrings("MyApp", parsed.value.productName);
     try std.testing.expectEqualStrings("com.example.myapp", parsed.value.identifier);
     try std.testing.expectEqualStrings("./dist", parsed.value.build.frontendDist);
+    try std.testing.expectEqualStrings("zig-out/bin/my-app-host", parsed.value.build.hostBinary.?);
     try std.testing.expectEqual(@as(usize, 1), parsed.value.app.windows.len);
     try std.testing.expectEqualStrings("main", parsed.value.app.windows[0].label);
     try std.testing.expect(parsed.value.plugins != null);
     try std.testing.expect(parsed.value.bundle != null);
     try std.testing.expect(parsed.value.bundle.?.active);
+    try std.testing.expect(parsed.value.bundle.?.updater != null);
+    try std.testing.expectEqualStrings("https://downloads.example.com/MyApp.zip", parsed.value.bundle.?.updater.?.url.?);
+    try std.testing.expectEqualStrings("manifest-signature", parsed.value.bundle.?.updater.?.signature.?);
+    try std.testing.expectEqualStrings("manifest-checksum", parsed.value.bundle.?.updater.?.checksum.?);
 }
 
 test "manifest patch parses override fields" {
     const source =
         \\{
         \\  "build": {
-        \\    "devUrl": "http://localhost:4173"
+        \\    "devUrl": "http://localhost:4173",
+        \\    "hostBinary": "dist/host/app"
         \\  },
         \\  "app": {
         \\    "windows": [
@@ -246,7 +289,10 @@ test "manifest patch parses override fields" {
         \\    ]
         \\  },
         \\  "bundle": {
-        \\    "targets": ["dir", "msi"]
+        \\    "targets": ["dir", "msi"],
+        \\    "updater": {
+        \\      "signature": "patch-signature"
+        \\    }
         \\  }
         \\}
     ;
@@ -256,10 +302,13 @@ test "manifest patch parses override fields" {
 
     try std.testing.expect(parsed.value.build != null);
     try std.testing.expectEqualStrings("http://localhost:4173", parsed.value.build.?.devUrl.?);
+    try std.testing.expectEqualStrings("dist/host/app", parsed.value.build.?.hostBinary.?);
     try std.testing.expect(parsed.value.app != null);
     try std.testing.expectEqual(@as(usize, 1), parsed.value.app.?.windows.?.len);
     try std.testing.expect(parsed.value.bundle != null);
     try std.testing.expectEqual(@as(usize, 2), parsed.value.bundle.?.targets.?.len);
+    try std.testing.expect(parsed.value.bundle.?.updater != null);
+    try std.testing.expectEqualStrings("patch-signature", parsed.value.bundle.?.updater.?.signature.?);
 }
 
 test "merge manifest applies platform override semantics" {
@@ -269,6 +318,7 @@ test "merge manifest applies platform override semantics" {
         .version = "0.1.0",
         .build = .{
             .frontendDist = "./dist",
+            .hostBinary = "zig-out/bin/my-app-host",
             .devUrl = "http://localhost:5173",
             .beforeDevCommand = "pnpm dev",
             .beforeBuildCommand = "pnpm build",
@@ -283,18 +333,27 @@ test "merge manifest applies platform override semantics" {
         .bundle = .{
             .active = true,
             .targets = &.{"dir"},
+            .updater = .{
+                .url = "https://downloads.example.com/base.zip",
+                .signature = "base-signature",
+                .checksum = "base-checksum",
+            },
         },
     };
 
     const patch = ManifestPatch{
         .build = .{
             .devUrl = "http://localhost:4173",
+            .hostBinary = "target/host/override-host",
         },
         .app = .{
             .windows = &.{.{ .label = "main", .title = "MyApp Windows", .width = 1440, .height = 900 }},
         },
         .bundle = .{
             .targets = &.{ "dir", "msi" },
+            .updater = .{
+                .signature = "patch-signature",
+            },
         },
     };
 
@@ -302,9 +361,14 @@ test "merge manifest applies platform override semantics" {
 
     try std.testing.expectEqualStrings("MyApp", merged.productName);
     try std.testing.expectEqualStrings("http://localhost:4173", merged.build.devUrl.?);
+    try std.testing.expectEqualStrings("target/host/override-host", merged.build.hostBinary.?);
     try std.testing.expectEqualStrings("MyApp Windows", merged.app.windows[0].title);
     try std.testing.expectEqual(@as(usize, 2), merged.bundle.?.targets.len);
     try std.testing.expect(merged.bundle.?.active);
+    try std.testing.expect(merged.bundle.?.updater != null);
+    try std.testing.expectEqualStrings("https://downloads.example.com/base.zip", merged.bundle.?.updater.?.url.?);
+    try std.testing.expectEqualStrings("patch-signature", merged.bundle.?.updater.?.signature.?);
+    try std.testing.expectEqualStrings("base-checksum", merged.bundle.?.updater.?.checksum.?);
 }
 
 test "resolve manifest records source platform" {

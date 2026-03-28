@@ -8,6 +8,16 @@
 - 面向产品落地的技术设计文档
 - 分阶段落地路线图
 - 可指导大模型逐步执行的任务文档
+- 面向框架使用者的上手与追踪文档
+
+## 框架使用入口
+
+如果你不是先看 note-gen 专题，而是想知道“zigdesk 框架怎么用”，先看：
+
+1. `framework/01-using-zigdesk.md`
+2. `framework/02-trace-propagation.md`
+3. `framework/03-mes-backend-log-alignment.md`
+4. `../web/packages/api/README.md`
 
 ## 当前专题
 
@@ -49,6 +59,10 @@
 ```text
 docs/
   README.md
+  framework/
+    01-using-zigdesk.md
+    02-trace-propagation.md
+    03-mes-backend-log-alignment.md
   oh my opencode 教程/
     README.md
   note-gen-on-zigdesk/
